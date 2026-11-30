@@ -1876,27 +1876,313 @@
         state.editingId = null;
     }
 
-    async function pickFolderInto(input, button) {
-        if (!input || !button) return;
-        button.disabled = true;
-        button.classList.add("is-picking");
+    // ---------- 目录选择器 ----------
+
+    const DIR_RECENT_KEY = "gitstatus_dir_recent_v1";
+    const DIR_LAST_KEY = "gitstatus_dir_last_v1";
+
+    const dirPickerEl = {
+        modal: document.getElementById("dirPickerModal"),
+        closeBtn: document.getElementById("closeDirPickerBtn"),
+        cancelBtn: document.getElementById("dirCancelBtn"),
+        confirmBtn: document.getElementById("dirConfirmBtn"),
+        upBtn: document.getElementById("dirUpBtn"),
+        goBtn: document.getElementById("dirGoBtn"),
+        pathInput: document.getElementById("dirPathInput"),
+        error: document.getElementById("dirPickerError"),
+        list: document.getElementById("dirList"),
+        shortcutList: document.getElementById("dirShortcutList"),
+        rootList: document.getElementById("dirRootList"),
+        recentList: document.getElementById("dirRecentList"),
+        currentPath: document.getElementById("dirCurrentPath"),
+        newBtn: document.getElementById("dirNewBtn"),
+        newRow: document.getElementById("dirNewRow"),
+        newName: document.getElementById("dirNewName"),
+        newConfirm: document.getElementById("dirNewConfirm"),
+        newCancel: document.getElementById("dirNewCancel")
+    };
+
+    const dirPickerState = {
+        open: false,
+        loading: false,
+        path: "",
+        parent: "",
+        selected: "",
+        targetInput: null
+    };
+
+    function readRecentDirs() {
         try {
-            const json = await api("/projects/pick-folder", {
+            const value = JSON.parse(localStorage.getItem(DIR_RECENT_KEY) || "[]");
+            return Array.isArray(value) ? value.filter((item) => typeof item === "string") : [];
+        } catch {
+            return [];
+        }
+    }
+
+    function rememberSelectedDir(target) {
+        const list = [target, ...readRecentDirs().filter((item) => item !== target)].slice(0, 6);
+        try {
+            localStorage.setItem(DIR_RECENT_KEY, JSON.stringify(list));
+            localStorage.setItem(DIR_LAST_KEY, target);
+        } catch {
+            /* localStorage 不可用时只记住本次 */
+        }
+    }
+
+    function readLastDir() {
+        try {
+            return localStorage.getItem(DIR_LAST_KEY) || "";
+        } catch {
+            return "";
+        }
+    }
+
+    function setDirPickerError(message) {
+        if (!dirPickerEl.error) return;
+        dirPickerEl.error.textContent = message || "";
+        dirPickerEl.error.classList.toggle("hidden", !message);
+    }
+
+    function dirIcon() {
+        const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+        svg.setAttribute("viewBox", "0 0 24 24");
+        svg.setAttribute("fill", "none");
+        svg.setAttribute("stroke", "currentColor");
+        svg.setAttribute("stroke-width", "1.8");
+        svg.setAttribute("stroke-linecap", "round");
+        svg.setAttribute("stroke-linejoin", "round");
+        svg.setAttribute("class", "dir-item-icon");
+        svg.setAttribute("aria-hidden", "true");
+        const pathNode = document.createElementNS("http://www.w3.org/2000/svg", "path");
+        pathNode.setAttribute("d", "M3 7a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z");
+        svg.appendChild(pathNode);
+        return svg;
+    }
+
+    function makeSideItem(label, target, activePath) {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "dir-side-item" + (target === activePath ? " is-active" : "");
+        button.textContent = label;
+        button.title = target;
+        button.addEventListener("click", () => void loadDir(target));
+        return button;
+    }
+
+    function renderDirSide(shortcuts, roots) {
+        dirPickerEl.shortcutList.replaceChildren();
+        for (const item of shortcuts || []) {
+            dirPickerEl.shortcutList.appendChild(makeSideItem(item.name, item.path, dirPickerState.path));
+        }
+        dirPickerEl.rootList.replaceChildren();
+        for (const item of roots || []) {
+            dirPickerEl.rootList.appendChild(makeSideItem(item.name, item.path, dirPickerState.path));
+        }
+        dirPickerEl.recentList.replaceChildren();
+        const recent = readRecentDirs();
+        if (recent.length === 0) {
+            const empty = document.createElement("div");
+            empty.className = "dir-side-empty";
+            empty.textContent = "还没有记录";
+            dirPickerEl.recentList.appendChild(empty);
+            return;
+        }
+        for (const target of recent) {
+            const name = target.replace(/[\\/]+$/, "").split(/[\\/]/).pop() || target;
+            dirPickerEl.recentList.appendChild(makeSideItem(name, target, dirPickerState.path));
+        }
+    }
+
+    function selectDirItem(target) {
+        dirPickerState.selected = target;
+        for (const node of dirPickerEl.list.querySelectorAll(".dir-item")) {
+            node.classList.toggle("is-selected", node.dataset.path === target);
+        }
+    }
+
+    function renderDirList(dirs) {
+        dirPickerEl.list.replaceChildren();
+        if (dirPickerState.parent) {
+            const up = document.createElement("div");
+            up.className = "dir-item";
+            up.dataset.path = dirPickerState.parent;
+            up.title = "上一级";
+            up.appendChild(dirIcon());
+            const name = document.createElement("span");
+            name.className = "dir-item-name";
+            name.textContent = "..";
+            up.appendChild(name);
+            up.addEventListener("click", () => selectDirItem(dirPickerState.parent));
+            up.addEventListener("dblclick", () => void loadDir(dirPickerState.parent));
+            dirPickerEl.list.appendChild(up);
+        }
+        if (!dirs || dirs.length === 0) {
+            const empty = document.createElement("div");
+            empty.className = "dir-empty";
+            empty.textContent = "这个文件夹下没有子文件夹";
+            dirPickerEl.list.appendChild(empty);
+            return;
+        }
+        for (const dir of dirs) {
+            const item = document.createElement("div");
+            item.className = "dir-item";
+            item.dataset.path = dir.path;
+            item.title = dir.path;
+            item.appendChild(dirIcon());
+            const name = document.createElement("span");
+            name.className = "dir-item-name";
+            name.textContent = dir.name;
+            item.appendChild(name);
+            item.addEventListener("click", () => selectDirItem(dir.path));
+            item.addEventListener("dblclick", () => void loadDir(dir.path));
+            dirPickerEl.list.appendChild(item);
+        }
+    }
+
+    async function loadDir(targetPath) {
+        if (!dirPickerEl.modal || dirPickerState.loading) return;
+        dirPickerState.loading = true;
+        setDirPickerError("");
+        try {
+            const query = targetPath ? `?path=${encodeURIComponent(targetPath)}` : "";
+            const json = await api(`/projects/fs/dirs${query}`);
+            dirPickerState.path = json.path || "";
+            dirPickerState.parent = json.parent || "";
+            dirPickerState.selected = "";
+            dirPickerEl.pathInput.value = dirPickerState.path;
+            dirPickerEl.currentPath.textContent = `当前：${dirPickerState.path}`;
+            dirPickerEl.upBtn.disabled = !dirPickerState.parent;
+            renderDirSide(json.shortcuts, json.roots);
+            renderDirList(json.dirs);
+            dirPickerEl.list.scrollTop = 0;
+        } catch (error) {
+            setDirPickerError(error.message || "读取目录失败");
+        } finally {
+            dirPickerState.loading = false;
+        }
+    }
+
+    function syncBodyModalState() {
+        document.body.classList.toggle(
+            "modal-open",
+            Boolean(document.querySelector(".modal-layer.is-open"))
+        );
+    }
+
+    function openDirPicker(input, initialPath) {
+        if (!dirPickerEl.modal) return;
+        dirPickerState.targetInput = input || null;
+        dirPickerState.open = true;
+        dirPickerEl.modal.classList.add("is-open");
+        dirPickerEl.modal.setAttribute("aria-hidden", "false");
+        document.body.classList.add("modal-open");
+        dirPickerEl.newRow.classList.add("hidden");
+        dirPickerEl.newName.value = "";
+        setDirPickerError("");
+        const start = (initialPath || "").trim() || readLastDir();
+        dirPickerEl.pathInput.value = start;
+        void loadDir(start);
+        window.setTimeout(() => dirPickerEl.pathInput.focus(), 30);
+    }
+
+    function closeDirPicker() {
+        if (!dirPickerEl.modal) return;
+        dirPickerState.open = false;
+        dirPickerState.targetInput = null;
+        dirPickerEl.modal.classList.remove("is-open");
+        dirPickerEl.modal.setAttribute("aria-hidden", "true");
+        // 可能是从「拉取项目」弹窗里打开的，别忘了保留底层的滚动锁
+        syncBodyModalState();
+    }
+
+    function confirmDirPicker() {
+        const target = dirPickerState.selected || dirPickerState.path;
+        if (!target) {
+            setDirPickerError("请先进入一个文件夹");
+            return;
+        }
+        const input = dirPickerState.targetInput;
+        rememberSelectedDir(target);
+        if (input) {
+            input.value = target;
+            input.dispatchEvent(new Event("change", { bubbles: true }));
+            input.focus();
+        }
+        closeDirPicker();
+    }
+
+    async function createDirHere() {
+        const name = dirPickerEl.newName.value.trim();
+        if (!name) {
+            setDirPickerError("请输入文件夹名称");
+            dirPickerEl.newName.focus();
+            return;
+        }
+        dirPickerEl.newConfirm.disabled = true;
+        try {
+            const json = await api("/projects/fs/mkdir", {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ initialPath: input.value.trim() }),
+                body: JSON.stringify({ path: dirPickerState.path, name })
             });
-            if (json.path) {
-                input.value = json.path;
-                input.dispatchEvent(new Event("change", { bubbles: true }));
-                input.focus();
-            }
+            dirPickerEl.newRow.classList.add("hidden");
+            dirPickerEl.newName.value = "";
+            setDirPickerError("");
+            // 直接进入新建的目录，省一步双击
+            await loadDir(json.path);
         } catch (error) {
-            handleActionError(error, "打开文件夹选择器失败");
+            setDirPickerError(error.message || "新建文件夹失败");
         } finally {
-            button.disabled = false;
-            button.classList.remove("is-picking");
+            dirPickerEl.newConfirm.disabled = false;
         }
+    }
+
+    function bindDirPicker() {
+        if (!dirPickerEl.modal) return;
+        dirPickerEl.closeBtn.addEventListener("click", closeDirPicker);
+        dirPickerEl.cancelBtn.addEventListener("click", closeDirPicker);
+        dirPickerEl.confirmBtn.addEventListener("click", confirmDirPicker);
+        dirPickerEl.upBtn.addEventListener("click", () => {
+            if (dirPickerState.parent) void loadDir(dirPickerState.parent);
+        });
+        dirPickerEl.goBtn.addEventListener("click", () => void loadDir(dirPickerEl.pathInput.value.trim()));
+        dirPickerEl.pathInput.addEventListener("keydown", (event) => {
+            if (event.key === "Enter") {
+                event.preventDefault();
+                void loadDir(dirPickerEl.pathInput.value.trim());
+            }
+        });
+        dirPickerEl.newBtn.addEventListener("click", () => {
+            dirPickerEl.newRow.classList.remove("hidden");
+            dirPickerEl.newName.focus();
+        });
+        dirPickerEl.newCancel.addEventListener("click", () => {
+            dirPickerEl.newRow.classList.add("hidden");
+            dirPickerEl.newName.value = "";
+        });
+        dirPickerEl.newConfirm.addEventListener("click", () => void createDirHere());
+        dirPickerEl.newName.addEventListener("keydown", (event) => {
+            if (event.key === "Enter") {
+                event.preventDefault();
+                void createDirHere();
+            }
+        });
+        dirPickerEl.modal.addEventListener("click", (event) => {
+            if (event.target === dirPickerEl.modal) closeDirPicker();
+        });
+    }
+
+    bindDirPicker();
+
+    /**
+     * 打开文件夹选择器。
+     * 以前是让后端弹系统对话框，浏览器里没法输地址、也不记常用位置；
+     * 现在直接用页面内的目录浏览器，路径与最近使用都留在本地。
+     */
+    async function pickFolderInto(input, button) {
+        if (!input || !button) return;
+        openDirPicker(input, input.value.trim());
     }
 
     async function detectProject() {
@@ -3169,7 +3455,9 @@
 
         document.addEventListener("keydown", (event) => {
             if (event.key !== "Escape") return;
-            if (el.confirmModal.classList.contains("is-open")) {
+            if (dirPickerState.open) {
+                closeDirPicker();
+            } else if (el.confirmModal.classList.contains("is-open")) {
                 settleConfirm(false);
             } else if (document.querySelector(".project-picker.is-open")) {
                 closePickers();

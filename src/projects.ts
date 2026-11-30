@@ -367,6 +367,81 @@ if ($result -eq [System.Windows.Forms.DialogResult]::OK) {
     });
 };
 
+/**
+ * 网页内目录选择器：列出子目录。
+ * 只列目录不列文件，也不返回任何文件内容；仅供本机页面使用。
+ */
+const listChildDirectories = (targetPath: string): Array<{ name: string; path: string }> => {
+    let entries: fs.Dirent[];
+    try {
+        entries = fs.readdirSync(targetPath, { withFileTypes: true });
+    } catch (error) {
+        const code = (error as NodeJS.ErrnoException).code;
+        if (code === "ENOENT") throw new ProjectError(404, "目录不存在");
+        if (code === "EACCES" || code === "EPERM") throw new ProjectError(403, "没有权限读取该目录");
+        throw new ProjectError(500, "读取目录失败");
+    }
+
+    const dirs: Array<{ name: string; path: string }> = [];
+    for (const entry of entries) {
+        let isDir = entry.isDirectory();
+        if (!isDir && entry.isSymbolicLink()) {
+            // junction / 软链接要再确认一次，指向文件的不列
+            try {
+                isDir = fs.statSync(path.join(targetPath, entry.name)).isDirectory();
+            } catch {
+                isDir = false;
+            }
+        }
+        if (!isDir) continue;
+        dirs.push({ name: entry.name, path: path.join(targetPath, entry.name) });
+        // 超大目录（如 node_modules 父级）只列前 500 个，避免页面卡死
+        if (dirs.length >= 500) break;
+    }
+    dirs.sort((a, b) => a.name.localeCompare(b.name, "zh-CN"));
+    return dirs;
+};
+
+/** 网页内目录选择器：常用位置。只返回真实存在的目录 */
+const listQuickLocations = (): Array<{ name: string; path: string }> => {
+    const home = os.homedir();
+    const candidates: Array<[string, string]> = [
+        ["主目录", home],
+        ["桌面", path.join(home, "Desktop")],
+        ["文档", path.join(home, "Documents")],
+        ["下载", path.join(home, "Downloads")],
+        ["图片", path.join(home, "Pictures")],
+        ["项目根目录", process.cwd()],
+    ];
+    return candidates
+        .filter(([, target]) => {
+            try {
+                return fs.statSync(target).isDirectory();
+            } catch {
+                return false;
+            }
+        })
+        .map(([name, target]) => ({ name, path: target }));
+};
+
+/** 网页内目录选择器：盘符（Windows）或根目录 */
+const listSystemRoots = (): Array<{ name: string; path: string }> => {
+    if (process.platform !== "win32") {
+        return [{ name: "根目录", path: path.parse(process.cwd()).root }];
+    }
+    const roots: Array<{ name: string; path: string }> = [];
+    for (let code = 65; code <= 90; code += 1) {
+        const letter = String.fromCharCode(code);
+        const target = `${letter}:\\`;
+        try {
+            if (fs.existsSync(target)) roots.push({ name: `${letter}:`, path: target });
+        } catch {
+            /* 无权限的盘符跳过 */
+        }
+    }
+    return roots;
+};
+
 /** 读取项目目录的 Git 远程地址，优先 origin；不是 git 仓库时返回空字符串 */
 const detectGitRemote = async (directory: string): Promise<{ url: string; remote: string }> => {
     const runGit = (args: string[]): Promise<string> =>
@@ -2710,6 +2785,59 @@ export const registerProjectFeature = (
             fail(res, error);
         } finally {
             folderPickerBusy = false;
+        }
+    });
+
+    /**
+     * 网页内目录选择器：列目录。
+     * 替代系统对话框后，浏览器里也能直接输地址、点常用位置；
+     * 与 pick-folder 一样只允许本机调用，避免把服务器目录树暴露给远程账号。
+     */
+    projectRouter.get("/fs/dirs", (req, res) => {
+        if (!isLoopbackRequest(req)) {
+            res.status(403).json({ res: false, message: "只能在运行后端的本机浏览文件夹" });
+            return;
+        }
+        try {
+            const raw = String(req.query.path ?? "").trim();
+            const target = raw ? resolveFolderPath(raw) : process.cwd();
+            res.json({
+                res: true,
+                path: target,
+                parent: path.dirname(target) === target ? "" : path.dirname(target),
+                roots: listSystemRoots(),
+                shortcuts: listQuickLocations(),
+                dirs: listChildDirectories(target),
+            });
+        } catch (error) {
+            fail(res, error);
+        }
+    });
+
+    /** 网页内目录选择器：在当前目录下新建文件夹 */
+    projectRouter.post("/fs/mkdir", (req, res) => {
+        if (!isLoopbackRequest(req)) {
+            res.status(403).json({ res: false, message: "只能在运行后端的本机新建文件夹" });
+            return;
+        }
+        try {
+            const parent = resolveFolderPath(req.body?.path);
+            if (!parent) throw new ProjectError(400, "请先选择要创建文件夹的位置");
+            const name = String(req.body?.name ?? "").trim();
+            if (!name) throw new ProjectError(400, "请输入文件夹名称");
+            if (name === "." || name === ".." || name.includes("\u0000") || /[\\/:*?"<>|]/.test(name)) {
+                throw new ProjectError(400, "文件夹名称不能包含 \\ / : * ? \" < > | 等字符");
+            }
+            const target = path.join(parent, name);
+            if (fs.existsSync(target)) throw new ProjectError(400, "同名文件夹已存在");
+            try {
+                fs.mkdirSync(target);
+            } catch {
+                throw new ProjectError(500, "新建文件夹失败");
+            }
+            res.json({ res: true, path: target });
+        } catch (error) {
+            fail(res, error);
         }
     });
 
