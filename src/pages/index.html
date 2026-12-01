@@ -825,6 +825,12 @@
             z-index: 2;
         }
 
+        /* 当前筛选到的日期：用描边标记，不改变格子底色分级 */
+        .heatmap-cell.is-selected {
+            outline: 2px solid #1f7a4d;
+            outline-offset: 1px;
+        }
+
         .tooltip-heat {
             position: fixed;
             display: none;
@@ -1122,7 +1128,7 @@
         </div>
 
         <!-- 提交记录卡片 (分页表格) -->
-        <div class="card">
+        <div class="card" id="commitHistoryCard">
             <div class="card-header">
                 <h2>📜 提交历史记录</h2>
                 <div class="commit-filters" id="commitFilters">
@@ -1918,6 +1924,7 @@
                 const days = raw === 'none' ? null : Number(raw);
                 btn.classList.toggle('active', isDateQuickActive(days));
             });
+            syncHeatmapSelection();
         }
         function updateSortIndicators() {
             document.querySelectorAll('#commitsTable thead th[data-sort-key]').forEach((th) => {
@@ -2399,6 +2406,36 @@
         function hideHeatmapTooltip() {
             if (heatmapTooltip) heatmapTooltip.style.display = 'none';
         }
+        // 过滤到同一天时给对应格子描边，其它筛选状态下不高亮
+        function syncHeatmapSelection() {
+            const active = commitFilters.dateFrom && commitFilters.dateFrom === commitFilters.dateTo
+                ? commitFilters.dateFrom
+                : '';
+            document.querySelectorAll('#heatmapCells .heatmap-cell').forEach((cell) => {
+                cell.classList.toggle('is-selected', Boolean(active) && cell.dataset.date === active);
+            });
+        }
+        function scrollToCommitHistory() {
+            const card = document.getElementById('commitHistoryCard');
+            if (!card) return;
+            const top = card.getBoundingClientRect().top + window.scrollY - 80;
+            window.scrollTo({ top: Math.max(0, top), behavior: 'smooth' });
+        }
+        // 点击热力图格子：把提交历史筛选到当天，并滚动到记录列表
+        function filterCommitsByDay(date) {
+            if (!date) return;
+            hideHeatmapTooltip();
+            commitFilters.dateFrom = date;
+            commitFilters.dateTo = date;
+            const fromInput = document.getElementById('commitDateFrom');
+            const toInput = document.getElementById('commitDateTo');
+            if (fromInput) fromInput.value = date;
+            if (toInput) toInput.value = date;
+            refreshCommitView({ resetPage: true, clearExpanded: true });
+            const total = filteredCommits.length;
+            showPageToast(total > 0 ? `${date} 共 ${total} 次提交` : `${date} 没有提交记录`);
+            scrollToCommitHistory();
+        }
         // tooltip 是 fixed 定位，滚动后需要隐藏，避免提示飘在高处
         window.addEventListener('scroll', () => {
             if (heatmapTooltip && heatmapTooltip.style.display === 'block') hideHeatmapTooltip();
@@ -2476,6 +2513,12 @@
                 if (event.relatedTarget && cell.contains(event.relatedTarget)) return;
                 hideHeatmapTooltip();
             };
+            // 点击格子把下方提交历史筛选到当天
+            container.onclick = (event) => {
+                const cell = event.target.closest('.heatmap-cell');
+                if (!cell || !container.contains(cell)) return;
+                filterCommitsByDay(cell.dataset.date || '');
+            };
             // 补齐剩余格子使网格完整 (如果cells数量不能被7整除, 缺的最后列不显示也可以，因为grid auto-flow不会留空)
             // 生成月份标签 (按周列对齐，确保与热力图格子一一对应)
             const months = ['一月', '二月', '三月', '四月', '五月', '六月', '七月', '八月', '九月', '十月', '十一月', '十二月'];
@@ -2502,6 +2545,8 @@
             weekdaysDiv.style.gridTemplateRows = `repeat(7, ${cellSize}px)`;
             weekdaysDiv.style.rowGap = `${colGap}px`;
             weekdaysDiv.innerHTML = `<div class="weekday">日</div><div class="weekday">一</div><div class="weekday">二</div><div class="weekday">三</div><div class="weekday">四</div><div class="weekday">五</div><div class="weekday">六</div>`;
+            // 年份切换后重新标记当前筛选日期
+            syncHeatmapSelection();
         }
 
         // 动态生成年份下拉框 (基于数据中存在年份)
