@@ -24,6 +24,8 @@ app.commandLine.appendSwitch("disable-features", "CalculateNativeWinOcclusion");
 const trayIconPath = path.join(__dirname, "tray.png");
 const rendererDir = path.join(__dirname, "renderer");
 const preloadPath = path.join(__dirname, "preload.js");
+// 加载 serverUrl 网页的窗口（待办 / AI 助手）用它同步登录态
+const pagesPreloadPath = path.join(__dirname, "pages-preload.js");
 const offlinePage = path.join(__dirname, "offline.html");
 
 // 桌宠窗口四周留出的透明内边距：给阴影、徽标和右侧小按钮留空间。
@@ -1492,6 +1494,7 @@ function openTodoWindow(add, forceReload) {
         icon: trayIconPath,
         show: false,
         webPreferences: {
+            preload: pagesPreloadPath,
             contextIsolation: true,
             nodeIntegration: false,
             sandbox: true,
@@ -1665,6 +1668,7 @@ function openChatPageWindow() {
         icon: trayIconPath,
         show: false,
         webPreferences: {
+            preload: pagesPreloadPath,
             contextIsolation: true,
             nodeIntegration: false,
             sandbox: true,
@@ -2480,6 +2484,11 @@ function senderIsApp(event) {
     );
 }
 
+/** 加载 serverUrl 网页的窗口（待办 / AI 助手完整页） */
+function senderIsPages(event) {
+    return [todoWin, chatPageWin].some((win) => senderIs(event, win));
+}
+
 function bubbleAutoHideMs(type) {
     if (type === "reminder") return 30000;
     if (type === "panel") return 10000;
@@ -2548,6 +2557,27 @@ function handleBubbleAction(action, payload) {
 function registerIpc() {
     ipcMain.handle("app:get-state", (event) => (senderIsApp(event) ? settingsStatePayload() : null));
     ipcMain.handle("app:get-pet-image", (event) => (senderIsApp(event) ? petImageDataUrl : ""));
+
+    // 页面窗口的登录态桥：主进程 token 是唯一真源
+    ipcMain.on("pages:desktop-token", (event) => {
+        event.returnValue = senderIsPages(event) ? token : "";
+    });
+    ipcMain.on("pages:token-changed", (event, value) => {
+        if (!senderIsPages(event)) return;
+        const next = String(value || "").trim();
+        if (next === token) return;
+        if (!next) {
+            // 页面里退出了登录，桌宠跟着退出，避免两边各说各话
+            clearSessionAndSummary();
+            broadcastState();
+            updateTrayMenu();
+            return;
+        }
+        token = next;
+        saveSession();
+        void refreshSummary();
+        updateTrayMenu();
+    });
 
     ipcMain.on("app:open-todo", (event, add) => {
         if (!senderIsApp(event)) return;
