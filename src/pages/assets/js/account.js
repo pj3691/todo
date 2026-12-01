@@ -82,6 +82,13 @@
         copyApiKeyBtn: document.getElementById("copyApiKeyBtn"),
         apiKeyTableBody: document.getElementById("apiKeyTableBody"),
         apiKeyEmpty: document.getElementById("apiKeyEmpty"),
+        migrationCard: document.getElementById("migrationCard"),
+        migrationSummary: document.getElementById("migrationSummary"),
+        migrationBackups: document.getElementById("migrationBackups"),
+        exportMigrationBtn: document.getElementById("exportMigrationBtn"),
+        importMigrationFile: document.getElementById("importMigrationFile"),
+        importMigrationBtn: document.getElementById("importMigrationBtn"),
+        migrationStatus: document.getElementById("migrationStatus"),
     };
 
     let searchTimer = 0;
@@ -596,6 +603,8 @@
     function bindEvents() {
         el.createApiKeyBtn.addEventListener("click", () => void createApiKey());
         el.copyApiKeyBtn.addEventListener("click", () => void copyIssuedKey());
+        el.exportMigrationBtn.addEventListener("click", () => void exportMigrationPackage());
+        el.importMigrationBtn.addEventListener("click", () => void importMigrationPackage());
         el.reloadBtn.addEventListener("click", () => loadUsers());
         el.createUserBtn.addEventListener("click", openCreateModal);
         el.roleFilter.addEventListener("change", () => {
@@ -803,6 +812,140 @@
         }
     }
 
+    // ---------- 整机数据迁移 ----------
+
+    const MIGRATION_LABELS = { users: "用户", todos: "待办", memos: "备忘录", projects: "项目", chat_sessions: "AI 会话" };
+
+    function formatBytes(bytes) {
+        if (!Number.isFinite(bytes) || bytes <= 0) return "0 B";
+        if (bytes < 1024) return `${Math.round(bytes)} B`;
+        if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+        return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+    }
+
+    function setMigrationStatus(text, type) {
+        el.migrationStatus.textContent = text;
+        el.migrationStatus.classList.remove("hidden", "is-ok", "is-error");
+        if (type) el.migrationStatus.classList.add(type === "error" ? "is-error" : "is-ok");
+    }
+
+    function renderMigrationInfo(info) {
+        el.migrationSummary.replaceChildren();
+        const counts = info.counts || {};
+        for (const [table, label] of Object.entries(info.countsLabels || {})) {
+            const value = counts[table];
+            if (value === null || value === undefined) continue;
+            const chip = document.createElement("span");
+            chip.className = "migration-chip";
+            chip.textContent = `${label} ${value}`;
+            el.migrationSummary.appendChild(chip);
+        }
+        const total = document.createElement("span");
+        total.className = "migration-chip is-total";
+        total.textContent = `预计打包 ${formatBytes(info.totalBytes || 0)}`;
+        el.migrationSummary.appendChild(total);
+
+        const backups = Array.isArray(info.backups) ? info.backups : [];
+        el.migrationBackups.classList.toggle("hidden", backups.length === 0);
+        if (backups.length > 0) {
+            el.migrationBackups.textContent = `已有导入备份：${backups.join("、")}（src/output/migration-backups）`;
+        }
+    }
+
+    async function loadMigrationInfo() {
+        try {
+            const res = await Auth.apiFetch("/admin/migration/info");
+            const json = await Auth.parseJson(res);
+            if (!res.ok || !json.res) throw new Error(json.message || "读取迁移概况失败");
+            renderMigrationInfo(json);
+        } catch (error) {
+            if (error.status === 401 || error.status === 403) return;
+            el.migrationSummary.textContent = error.message || "读取迁移概况失败";
+        }
+    }
+
+    async function exportMigrationPackage() {
+        const original = el.exportMigrationBtn.textContent;
+        el.exportMigrationBtn.disabled = true;
+        el.exportMigrationBtn.textContent = "正在生成…";
+        setMigrationStatus("正在生成迁移包，数据量较大时需要几十秒，请稍候…");
+        try {
+            const res = await Auth.apiFetch("/admin/migration/export");
+            if (!res.ok) {
+                let message = `导出失败（${res.status}）`;
+                try {
+                    const json = await Auth.parseJson(res);
+                    message = json.message || message;
+                } catch {
+                    /* 非 JSON 错误页 */
+                }
+                throw new Error(message);
+            }
+            const blob = await res.blob();
+            const disposition = res.headers.get("Content-Disposition") || "";
+            const utf8 = disposition.match(/filename\*=UTF-8''([^;]+)/i);
+            const plain = disposition.match(/filename="?([^";]+)"?/i);
+            const filename = utf8
+                ? decodeURIComponent(utf8[1])
+                : (plain ? plain[1] : `gitstatus-migration-${Date.now()}.zip`);
+            const url = URL.createObjectURL(blob);
+            const link = document.createElement("a");
+            link.href = url;
+            link.download = filename;
+            document.body.appendChild(link);
+            link.click();
+            link.remove();
+            window.setTimeout(() => URL.revokeObjectURL(url), 5000);
+            setMigrationStatus(`已生成 ${filename}（${formatBytes(blob.size)}），把它拷到目标电脑后导入即可。`, "ok");
+            showToast("迁移包已开始下载", "success");
+        } catch (error) {
+            if (error.status === 401) return;
+            setMigrationStatus(error.message || "导出失败", "error");
+        } finally {
+            el.exportMigrationBtn.disabled = false;
+            el.exportMigrationBtn.textContent = original;
+        }
+    }
+
+    async function importMigrationPackage() {
+        const file = el.importMigrationFile.files && el.importMigrationFile.files[0];
+        if (!file) {
+            showToast("请先选择迁移包（.zip）", "warning");
+            return;
+        }
+        const confirmed = window.confirm(
+            "导入会用迁移包中的数据整体替换当前机器的全部业务数据"
+            + "（账号、待办、备忘录、项目、AI 会话与图片附件），并覆盖站点配置。"
+            + "导入前会自动备份当前数据。\n\n确定继续吗？"
+        );
+        if (!confirmed) return;
+
+        const form = new FormData();
+        form.append("file", file);
+        form.append("confirm", "REPLACE");
+        el.importMigrationBtn.disabled = true;
+        setMigrationStatus("正在上传并导入，请勿关闭页面…");
+        try {
+            const res = await Auth.apiFetch("/admin/migration/import", { method: "POST", body: form });
+            const json = await Auth.parseJson(res);
+            if (!res.ok || !json.res) throw new Error(json.message || "导入失败");
+            const after = json.afterCounts || {};
+            const summary = Object.entries(MIGRATION_LABELS)
+                .filter(([key]) => after[key] !== null && after[key] !== undefined)
+                .map(([key, label]) => `${label} ${after[key]}`)
+                .join(" · ");
+            const backup = json.backupDir ? `；原数据已备份到 ${json.backupDir}` : "";
+            setMigrationStatus(`${json.message || "导入完成"}（${summary}）${backup}。页面即将刷新。`, "ok");
+            el.importMigrationFile.value = "";
+            window.setTimeout(() => window.location.reload(), 2600);
+        } catch (error) {
+            if (error.status === 401) return;
+            setMigrationStatus(error.message || "导入失败", "error");
+        } finally {
+            el.importMigrationBtn.disabled = false;
+        }
+    }
+
     async function init() {
         bindEvents();
         const user = await Auth.loadCurrentUser();
@@ -821,8 +964,10 @@
             el.pageBody.classList.add("hidden");
             return;
         }
+        el.migrationCard.classList.remove("hidden");
         el.pageBody.classList.remove("hidden");
         await loadUsers();
+        void loadMigrationInfo();
     }
 
     init();

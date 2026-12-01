@@ -169,6 +169,91 @@
             font-size: 0.74rem;
             color: var(--text-soft);
         }
+
+        /* ---------- 整机数据迁移 ---------- */
+
+        .migration-hint {
+            margin: 0 0 12px;
+            color: var(--muted);
+            font-size: 0.78rem;
+            line-height: 1.65;
+        }
+
+        .migration-summary {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+            margin-bottom: 14px;
+        }
+
+        .migration-chip {
+            padding: 6px 10px;
+            border: 1px solid var(--line);
+            border-radius: 9px;
+            background: var(--surface-soft);
+            color: var(--text-soft);
+            font-size: 0.74rem;
+        }
+
+        .migration-chip strong {
+            color: var(--text);
+            font-weight: 760;
+        }
+
+        .migration-chip.is-total {
+            border-color: #cfe3d6;
+            background: #f2f9f4;
+        }
+
+        .migration-actions {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 10px;
+            padding-top: 12px;
+            border-top: 1px dashed var(--line);
+        }
+
+        .migration-actions .text-input {
+            height: 36px;
+            flex: 1 1 240px;
+            min-width: 200px;
+        }
+
+        .migration-actions input[type="file"] {
+            padding: 5px 8px;
+            font-size: 0.76rem;
+        }
+
+        .migration-status {
+            margin-top: 12px;
+            padding: 10px 12px;
+            border: 1px solid var(--line);
+            border-radius: 9px;
+            background: var(--surface-soft);
+            color: var(--text-soft);
+            font-size: 0.76rem;
+            line-height: 1.6;
+            word-break: break-word;
+        }
+
+        .migration-status.is-ok {
+            border-color: #cfe3d6;
+            background: #f2f9f4;
+            color: var(--green-strong);
+        }
+
+        .migration-status.is-error {
+            border-color: #f3c9c4;
+            background: var(--red-soft);
+            color: var(--red);
+        }
+
+        .migration-backups {
+            margin-top: 10px;
+            color: var(--muted);
+            font-size: 0.72rem;
+        }
     </style>
 </head>
 
@@ -191,6 +276,7 @@
             <nav class="top-nav" aria-label="主导航">
                 <a href="/pages/index.html">Git 洞察</a>
                 <a href="/pages/todo.html">待办清单</a>
+                <a href="/pages/memo.html">备忘录</a>
                 <a href="/pages/shares.html">数据共享</a>
                 <a href="/pages/projects.html">项目管理</a>
                 <a href="/pages/chat.html">AI 助手</a>
@@ -300,6 +386,29 @@
                     </table>
                 </div>
                 <div class="table-empty hidden" id="apiKeyEmpty">还没有创建过密钥</div>
+            </div>
+        </div>
+
+        <div class="card hidden" id="migrationCard">
+            <div class="card-header">
+                <h2>整机数据迁移</h2>
+                <span class="result-count">仅管理员 · 迁移包内含账号与密钥</span>
+            </div>
+            <div class="card-body">
+                <p class="migration-hint">
+                    导出当前机器上的全部业务数据：数据库（账号、待办、备忘录、项目、共享、AI 会话与设置）、
+                    待办图片、对话附件、桌宠素材、模型凭据与站点配置，打成一个 zip。
+                    到另一台电脑的同一版本部署里导入即可整体替换；导入前会自动备份当前数据。
+                    日志、三维模型缓存与静态资源不包含在内。
+                </p>
+                <div class="migration-summary" id="migrationSummary">正在读取迁移概况…</div>
+                <div class="migration-backups hidden" id="migrationBackups"></div>
+                <div class="migration-actions">
+                    <button class="btn btn-primary" id="exportMigrationBtn" type="button">一键导出迁移包</button>
+                    <input class="text-input" id="importMigrationFile" type="file" accept=".zip" aria-label="选择迁移包" />
+                    <button class="btn" id="importMigrationBtn" type="button">导入迁移包</button>
+                </div>
+                <div class="migration-status hidden" id="migrationStatus"></div>
             </div>
         </div>
 

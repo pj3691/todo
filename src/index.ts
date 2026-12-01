@@ -15,6 +15,8 @@ import {
   transferTodoData,
 } from "./todo.js";
 import { registerProjectFeature } from "./projects.js";
+import { registerMemoFeature } from "./memo.js";
+import { registerMigrateFeature } from "./migrate.js";
 import { registerChatFeature } from "./chat.js";
 
 type GitCommit = {
@@ -2375,12 +2377,32 @@ registerProjectFeature(app, {
   logError,
 });
 
+registerMemoFeature(app, {
+  db,
+  apiPrefix,
+  authMiddleware,
+  requireWrite: requireMinRole("readwrite"),
+  logInfo,
+  logError,
+});
+
 registerChatFeature(app, {
   db,
   apiPrefix,
   authMiddleware,
   configPath,
   serverPort: port,
+  logInfo,
+  logError,
+});
+
+registerMigrateFeature(app, {
+  db,
+  apiPrefix,
+  authMiddleware,
+  requireAdmin: requireRole("admin"),
+  outputDir,
+  configPath,
   logInfo,
   logError,
 });
