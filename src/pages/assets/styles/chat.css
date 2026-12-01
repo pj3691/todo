@@ -1102,6 +1102,99 @@ body.chat-body {
     flex: 1;
 }
 
+/* ---------- 助手工具选择 ---------- */
+
+.tool-dialog {
+    width: min(560px, 100%);
+}
+
+.tool-picker {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    max-height: min(54vh, 460px);
+    overflow-y: auto;
+    margin-bottom: 12px;
+    padding-right: 2px;
+}
+
+.tool-group {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.tool-group h4 {
+    margin: 0;
+    color: var(--muted);
+    font-size: 0.68rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+}
+
+.tool-row {
+    display: flex;
+    align-items: flex-start;
+    gap: 9px;
+    padding: 8px 10px;
+    border: 1px solid var(--line);
+    border-radius: 9px;
+    background: var(--surface);
+    cursor: pointer;
+    transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.tool-row:hover {
+    border-color: #cfe3d6;
+    background: #fbfefc;
+}
+
+.tool-row input {
+    margin: 3px 0 0;
+    accent-color: var(--green);
+    cursor: pointer;
+}
+
+.tool-row-main {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+}
+
+.tool-row-title {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+    color: var(--text);
+    font-size: 0.8rem;
+    font-weight: 650;
+}
+
+.tool-row-role {
+    padding: 1px 6px;
+    border-radius: 999px;
+    background: var(--surface-muted);
+    color: var(--muted);
+    font-size: 0.6rem;
+    font-weight: 700;
+}
+
+.tool-row-desc {
+    color: var(--muted);
+    font-size: 0.7rem;
+    line-height: 1.5;
+    word-break: break-word;
+}
+
+.tool-empty {
+    padding: 14px 0;
+    color: var(--muted);
+    font-size: 0.78rem;
+    text-align: center;
+}
+
 /* ---------- 响应式 ---------- */
 
 @media (max-width: 860px) {

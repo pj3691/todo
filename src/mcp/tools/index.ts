@@ -10,6 +10,7 @@
  */
 import type { ToolDefinition } from "../define-tool.js";
 import { accountTools } from "./account.js";
+import { memoTools } from "./memo.js";
 import { projectControlTools } from "./project-control.js";
 import { projectTools } from "./projects.js";
 import { timeTools } from "./time.js";
@@ -19,6 +20,7 @@ export const allTools: ToolDefinition[] = [
   ...accountTools,
   ...timeTools,
   ...todoTools,
+  ...memoTools,
   ...projectTools,
 ];
 

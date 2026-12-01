@@ -27,6 +27,15 @@
         attachList: document.getElementById("attachList"),
         dropMask: document.getElementById("dropMask"),
         llmSettingsBtn: document.getElementById("llmSettingsBtn"),
+        toolsBtn: document.getElementById("toolsBtn"),
+        toolModal: document.getElementById("toolModal"),
+        toolCloseBtn: document.getElementById("toolCloseBtn"),
+        toolStatus: document.getElementById("toolStatus"),
+        toolPicker: document.getElementById("toolPicker"),
+        toolFeedback: document.getElementById("toolFeedback"),
+        toolAllBtn: document.getElementById("toolAllBtn"),
+        toolNoneBtn: document.getElementById("toolNoneBtn"),
+        toolSaveBtn: document.getElementById("toolSaveBtn"),
         statsBtn: document.getElementById("statsBtn"),
         statsModal: document.getElementById("statsModal"),
         statsCloseBtn: document.getElementById("statsCloseBtn"),
@@ -73,6 +82,8 @@
         uploading: 0,
         /** 当前会话的 token 统计，来自 /chat/sessions/:id/stats */
         stats: null,
+        /** 设置面板里的工具清单（含开启状态） */
+        toolCatalog: [],
     };
 
     const node = (tag, className, text) => {
@@ -553,9 +564,12 @@
 
         // 第二行是可点击的用量摘要，点开看逐轮明细
         const totals = state.stats && state.stats.totals;
+        // 会话统计还没加载时 state.stats 为 null，这里不能直接取属性
+        const latest = state.stats ? state.stats.latest : null;
         // 底部取「最近一轮」：会话累计会被首轮全 miss 永久拉低，看起来总像没命中
-        const latest = state.stats.latest;
-        const footRate = latest && latest.rate !== null ? latest.rate : state.stats.cacheHitRate;
+        const footRate = latest && latest.rate !== null
+            ? latest.rate
+            : (state.stats ? state.stats.cacheHitRate : null);
         const usageLine = node("button", "chat-foot-usage");
         usageLine.type = "button";
         if (totals && totals.requests > 0) {
@@ -733,6 +747,126 @@
 
     function closeLlmModal() {
         dom.llmModal.classList.add("hidden");
+    }
+
+    // ---------- 助手工具选择 ----------
+
+    function toolGroupOf(name) {
+        if (name.startsWith("gitstatus_memo")) return "备忘录";
+        if (/^gitstatus_project_(start|stop|restart)$/.test(name)) return "项目启停";
+        if (name.startsWith("gitstatus_todo") || name.startsWith("gitstatus_category") || name.startsWith("gitstatus_tag")) return "待办";
+        if (name.startsWith("gitstatus_project") || name.startsWith("gitstatus_port")) return "项目";
+        return "账号与时间";
+    }
+
+    function setToolFeedback(text, type) {
+        dom.toolFeedback.textContent = text;
+        dom.toolFeedback.classList.remove("hidden", "is-ok", "is-error");
+        dom.toolFeedback.classList.add(type === "error" ? "is-error" : "is-ok");
+    }
+
+    function openToolModal() {
+        dom.toolModal.classList.remove("hidden");
+        dom.toolFeedback.classList.add("hidden");
+        void refreshTools();
+    }
+
+    function closeToolModal() {
+        dom.toolModal.classList.add("hidden");
+    }
+
+    function renderTools(tools) {
+        state.toolCatalog = Array.isArray(tools) ? tools : [];
+        dom.toolPicker.replaceChildren();
+        if (state.toolCatalog.length === 0) {
+            dom.toolPicker.appendChild(node("div", "tool-empty", "当前角色没有可用工具。"));
+            return;
+        }
+        const groups = new Map();
+        for (const tool of state.toolCatalog) {
+            const label = toolGroupOf(tool.name);
+            if (!groups.has(label)) groups.set(label, []);
+            groups.get(label).push(tool);
+        }
+        const order = ["待办", "备忘录", "项目", "项目启停", "账号与时间"];
+        const labels = [...groups.keys()].sort((a, b) => {
+            const indexA = order.indexOf(a);
+            const indexB = order.indexOf(b);
+            return (indexA < 0 ? 99 : indexA) - (indexB < 0 ? 99 : indexB);
+        });
+        for (const label of labels) {
+            const group = node("div", "tool-group");
+            group.appendChild(node("h4", "", label));
+            for (const tool of groups.get(label)) {
+                const row = node("label", "tool-row");
+                const input = document.createElement("input");
+                input.type = "checkbox";
+                input.checked = tool.enabled !== false;
+                input.dataset.toolName = tool.name;
+                const main = node("div", "tool-row-main");
+                const title = node("div", "tool-row-title");
+                title.appendChild(document.createTextNode(tool.title || tool.name));
+                title.appendChild(node("span", "tool-row-role", tool.readOnly ? "只读" : "可写"));
+                main.appendChild(title);
+                if (tool.description) main.appendChild(node("div", "tool-row-desc", tool.description));
+                row.append(input, main);
+                group.appendChild(row);
+            }
+            dom.toolPicker.appendChild(group);
+        }
+    }
+
+    async function refreshTools() {
+        try {
+            const response = await Auth.apiFetch("/chat/tools");
+            const json = await Auth.parseJson(response);
+            if (!response.ok || !json.res) throw new Error(json.message || "读取工具列表失败");
+            renderTools(json.tools);
+        } catch (error) {
+            if (error.status === 401) return;
+            dom.toolStatus.textContent = error.message || "读取工具列表失败";
+        }
+    }
+
+    function setAllToolChecks(checked) {
+        dom.toolPicker.querySelectorAll("input[data-tool-name]").forEach((input) => {
+            input.checked = checked;
+        });
+    }
+
+    async function saveTools() {
+        const disabled = [...dom.toolPicker.querySelectorAll("input[data-tool-name]")]
+            .filter((input) => !input.checked)
+            .map((input) => input.dataset.toolName);
+        dom.toolSaveBtn.disabled = true;
+        try {
+            const response = await Auth.apiFetch("/chat/tools", {
+                method: "PUT",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ disabled }),
+            });
+            const json = await Auth.parseJson(response);
+            if (!response.ok || !json.res) throw new Error(json.message || "保存失败");
+            renderTools(json.tools);
+            const enabledCount = state.toolCatalog.filter((tool) => tool.enabled !== false).length;
+            setToolFeedback(`已保存：启用 ${enabledCount}/${state.toolCatalog.length} 个工具，下一次对话生效。`, "ok");
+            // 同步底部「可用工具」计数
+            try {
+                const configRes = await Auth.apiFetch("/chat/config");
+                const configJson = await Auth.parseJson(configRes);
+                if (configRes.ok && configJson.res) {
+                    state.tools = configJson.tools || null;
+                    updateChatFoot();
+                }
+            } catch {
+                /* 计数刷新失败不影响保存结果 */
+            }
+        } catch (error) {
+            if (error.status === 401) return;
+            setToolFeedback(error.message || "保存失败", "error");
+        } finally {
+            dom.toolSaveBtn.disabled = false;
+        }
     }
 
     async function refreshLlm() {
@@ -1183,6 +1317,14 @@
         dom.newSessionBtn.addEventListener("click", () => void createSession());
 
         dom.llmSettingsBtn.addEventListener("click", () => openLlmModal());
+        dom.toolsBtn.addEventListener("click", () => openToolModal());
+        dom.toolCloseBtn.addEventListener("click", () => closeToolModal());
+        dom.toolModal.addEventListener("click", (event) => {
+            if (event.target === dom.toolModal) closeToolModal();
+        });
+        dom.toolAllBtn.addEventListener("click", () => setAllToolChecks(true));
+        dom.toolNoneBtn.addEventListener("click", () => setAllToolChecks(false));
+        dom.toolSaveBtn.addEventListener("click", () => void saveTools());
         dom.statsBtn.addEventListener("click", () => openStatsModal());
         dom.statsCloseBtn.addEventListener("click", () => closeStatsModal());
         dom.statsModal.addEventListener("click", (event) => {
@@ -1198,6 +1340,7 @@
         document.addEventListener("keydown", (event) => {
             if (event.key === "Escape") {
                 closeLlmModal();
+                closeToolModal();
                 closeStatsModal();
             }
         });
@@ -1294,8 +1437,9 @@
             ? `${user.username} · ${ROLE_LABEL[user.role] || user.role}`
             : "未登录";
         dom.navAccountLink.classList.toggle("hidden", !user);
-        // 模型配置是全局资源，只有管理员能看到设置入口；用量统计登录即可查看
+        // 模型配置是全局资源，只有管理员能看到设置入口；工具选择每个账号独立，登录即可
         dom.llmSettingsBtn.classList.toggle("hidden", !user || user.role !== "admin");
+        dom.toolsBtn.classList.toggle("hidden", !user);
         dom.statsBtn.classList.toggle("hidden", !user);
         dom.chatFoot.textContent = user ? "正在读取助手配置…" : "—";
 

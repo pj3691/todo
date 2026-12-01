@@ -173,7 +173,7 @@ const formatFileSize = (bytes: number): string => {
 };
 
 const SYSTEM_PROMPT = [
-  "你是 GitStatus 工作区的助手，可以调用工具读写当前账号的待办、分类、标签、共享关系，以及查看项目与运行日志。",
+  "你是 GitStatus 工作区的助手，可以调用工具读写当前账号的待办、分类、标签、备忘录与分组，以及查看项目与运行日志。",
   "规则：",
   "1. 需要事实时先调用工具，不要凭记忆或猜测回答；账号与角色已在 system 里给出，不必为了确认权限调用 gitstatus_whoami（只有用户明确问「我是谁」时才用）。",
   "2. 修改或删除之前，先用查询工具确认目标（id 与标题），再执行；批量操作前说明影响范围。",
@@ -185,6 +185,8 @@ const SYSTEM_PROMPT = [
   "8. 不要连续重复启动或重启同一个项目；重启后用 gitstatus_project_logs 看一段输出再决定下一步。",
   "9. 用户消息带 [本条消息附带的文件] 清单时，如果要把这些文件一起存进待办，把对应编号填进 gitstatus_todo_create 或 gitstatus_todo_update 的 attachmentIds；不要编造编号，也不要把文件内容写进描述。",
   "10. 查项目列表时先用默认的精简输出；只有用户问到启动命令、路径或自定义命令时才传 verbose=true。日志默认只回 40 条，够判断启动结果，不要为了「再确认一下」反复拉取。",
+  "11. 备忘录：用户让你记笔记、保存资料、整理命令速查时用 gitstatus_memo_* 工具。新建或移动前先用 gitstatus_memo_folder_list 确认分组，不存在就询问用户或先创建；删除或覆盖正文前先用 gitstatus_memo_list 确认 id 与标题。正文用 Markdown。",
+  "12. 用户可以在「助手工具」设置里关闭部分工具。如果某个工具没有出现在工具列表中，说明用户已关闭这项能力：不要尝试调用同名工具，直接说明该能力已被关闭，并告诉用户可以在页面右上角的工具按钮里重新开启。",
 ].join("\n");
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -373,6 +375,27 @@ export const registerChatFeature = (
     ON chat_attachments(session_id, id)
   `);
 
+  // 每个账号可以关掉部分助手工具，减少每轮对话发给模型的上下文；
+  // 只存关闭清单，新增工具默认开启
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS chat_tool_prefs (
+      user_id INTEGER PRIMARY KEY,
+      disabled TEXT NOT NULL DEFAULT '[]',
+      updated_at TEXT NOT NULL DEFAULT (datetime('now','localtime')),
+      FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+    )
+  `);
+  const getToolPrefsStmt = db.prepare(
+    "SELECT disabled FROM chat_tool_prefs WHERE user_id = ?",
+  );
+  const upsertToolPrefsStmt = db.prepare(
+    `INSERT INTO chat_tool_prefs (user_id, disabled, updated_at)
+     VALUES (?, ?, datetime('now','localtime'))
+     ON CONFLICT(user_id) DO UPDATE SET
+       disabled = excluded.disabled,
+       updated_at = excluded.updated_at`,
+  );
+
   const listSessionsStmt = db.prepare(
     "SELECT * FROM chat_sessions WHERE user_id = ? ORDER BY updated_at DESC, rowid DESC LIMIT 100",
   );
@@ -512,8 +535,44 @@ export const registerChatFeature = (
     }
   };
 
-  const buildOpenAiTools = (role: UserRole) =>
-    registry.visible(role).map((tool) => ({
+  /** 当前用户关闭的工具集合；读取或解析失败按「全部开启」处理 */
+  const readDisabledTools = (userId: number): Set<string> => {
+    const row = getToolPrefsStmt.get(userId) as { disabled: string } | undefined;
+    if (!row) return new Set();
+    try {
+      const parsed = JSON.parse(row.disabled) as unknown;
+      if (!Array.isArray(parsed)) return new Set();
+      return new Set(parsed.map((item) => String(item)));
+    } catch {
+      return new Set();
+    }
+  };
+
+  const writeDisabledTools = (userId: number, names: string[]): void => {
+    upsertToolPrefsStmt.run(userId, JSON.stringify(names));
+  };
+
+  /** 当前角色可见、且用户没有在设置里关掉的工具 */
+  const enabledToolsFor = (role: UserRole, userId: number) => {
+    const disabled = readDisabledTools(userId);
+    return registry.visible(role).filter((tool) => !disabled.has(tool.name));
+  };
+
+  /** 设置面板用的工具清单：带上开启状态，任何登录账号看到的都是自己角色可用的工具 */
+  const toolCatalogFor = (role: UserRole, userId: number) => {
+    const disabled = readDisabledTools(userId);
+    return registry.visible(role).map((tool) => ({
+      name: tool.name,
+      title: tool.title,
+      description: tool.description,
+      readOnly: tool.readOnly,
+      requiredRole: tool.requiredRole,
+      enabled: !disabled.has(tool.name),
+    }));
+  };
+
+  const buildOpenAiTools = (role: UserRole, userId: number) =>
+    enabledToolsFor(role, userId).map((tool) => ({
       type: "function" as const,
       function: {
         name: tool.name,
@@ -945,20 +1004,49 @@ export const registerChatFeature = (
 
   /** 助手能力与配置概况，前端据此决定是否禁用输入框 */
   chatRouter.get("/config", (req, res) => {
-    const user = (req as express.Request & { user?: { role: UserRole } }).user;
+    const user = (req as express.Request & { user?: { role: UserRole; userId: number } }).user;
     const role: UserRole = user?.role ?? "readonly";
+    const userId = user?.userId ?? 0;
     const config = llmStore.resolve();
-    const visible = registry.visible(role);
+    const usable = enabledToolsFor(role, userId);
     res.json({
       res: true,
       configured: config !== null,
       model: config?.model ?? "",
       tools: {
         total: registry.size,
-        visible: visible.length,
-        writable: visible.filter((tool) => !tool.readOnly).length,
+        visible: usable.length,
+        writable: usable.filter((tool) => !tool.readOnly).length,
+        disabled: registry.visible(role).length - usable.length,
       },
     });
+  });
+
+  /** 工具选择：每个账号独立保存，只影响内置助手；MCP 通道仍由开关与角色决定 */
+  chatRouter.get("/tools", (req, res) => {
+    const user = (req as express.Request & { user?: { role: UserRole; userId: number } }).user;
+    res.json({
+      res: true,
+      tools: toolCatalogFor(user?.role ?? "readonly", user?.userId ?? 0),
+    });
+  });
+
+  chatRouter.put("/tools", (req, res) => {
+    const user = (req as express.Request & { user?: { role: UserRole; userId: number } }).user;
+    const role: UserRole = user?.role ?? "readonly";
+    const userId = user?.userId ?? 0;
+    const body = (req.body ?? {}) as { disabled?: unknown };
+    if (!Array.isArray(body.disabled)) {
+      res.status(400).json({ res: false, message: "disabled 必须是工具名数组" });
+      return;
+    }
+    // 只接受当前角色可见的工具名，避免历史配置越权影响别人的工具
+    const known = new Set(registry.visible(role).map((tool) => tool.name));
+    const disabled = [...new Set(body.disabled.map((item) => String(item)))]
+      .filter((name) => known.has(name));
+    writeDisabledTools(userId, disabled);
+    logInfo(`[chat] 用户 ${user?.userId ?? 0} 更新工具选择：关闭 ${disabled.length} 个`);
+    res.json({ res: true, tools: toolCatalogFor(role, userId) });
   });
 
   chatRouter.get("/sessions", (req, res) => {
@@ -1388,7 +1476,9 @@ export const registerChatFeature = (
           channel: "web",
           attachments: attachmentBridge,
         };
-    const tools = buildOpenAiTools(role);
+    const tools = buildOpenAiTools(role, userId);
+    // 设置里被关掉的工具不发给模型；万一模型从历史里翻出来调用，执行侧也要拦住
+    const enabledToolNames = new Set(tools.map((tool) => tool.function.name));
     const messages = buildMessages(sessionId, { username, role });
 
     const storedCalls: StoredToolCall[] = [];
@@ -1474,6 +1564,9 @@ export const registerChatFeature = (
           let isError = false;
           try {
             if (!tool) throw new Error(`未知工具：${call.name}`);
+            if (!enabledToolNames.has(call.name)) {
+              throw new Error(`工具 ${call.name} 已在助手设置中关闭，请改用已开启的工具，或让用户先在设置里打开它。`);
+            }
             let args: Record<string, unknown> = {};
             try {
               const parsed = JSON.parse(call.arguments || "{}") as unknown;
