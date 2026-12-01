@@ -553,22 +553,30 @@ function updateFlip(force) {
     sendTo(petWin, "pet:flip", flip);
 }
 
+// 每次请求递增；只有成功才记为已应用，失败留给下次轮询重试
+let petImageSeq = 0;
+
 async function syncPetImage(petImageUrl) {
     const target = String(petImageUrl || "").trim();
     if (target === currentPetImageUrl) return;
-    currentPetImageUrl = target;
     if (!target) {
+        petImageSeq += 1;
+        currentPetImageUrl = "";
         petImageDataUrl = "";
         sendPetImage();
         return;
     }
+    const seq = ++petImageSeq;
     try {
         const dataUrl = await api.fetchPetImageDataUrl(target);
-        if (currentPetImageUrl !== target) return;
+        if (seq !== petImageSeq) return;
+        currentPetImageUrl = target;
         petImageDataUrl = dataUrl;
+        debugLog("pet-image", `loaded ${target} len=${dataUrl.length}`);
         sendPetImage();
-    } catch {
-        // 素材拉取失败时保留当前形象，避免桌宠突然消失
+    } catch (error) {
+        // 后端重启窗口期内拉取会失败，这里不记为已应用，下一次轮询继续试
+        debugLog("pet-image", `failed ${target}: ${error && error.message}`);
     }
 }
 
