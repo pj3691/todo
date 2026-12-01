@@ -96,7 +96,8 @@
     // ---------- 各类型内容 ----------
     function renderOffline(data) {
         const fragment = document.createDocumentFragment();
-        fragment.append(head("GITSTATUS 桌宠", "后台还没有启动喵", [closeBubbleButton()]));
+        // 后台没起来时正是要改“后台项目目录”的时候，设置入口必须留着
+        fragment.append(head("GITSTATUS 桌宠", "后台还没有启动喵", [settingsButton(), closeBubbleButton()]));
         fragment.append(el("p", "hint", "请先在项目根目录启动后端，再点下面的按钮重新连接。"));
         fragment.append(el("code", "offline-code", String(data.serverUrl || "")));
         fragment.append(actionsRow([actionButton("重新连接", "btn btn-primary", "retry")]));
@@ -105,7 +106,7 @@
 
     function renderLoggedOut() {
         const fragment = document.createDocumentFragment();
-        fragment.append(head("GITSTATUS 桌宠", "老大还没登录喵", [closeToTrayButton()]));
+        fragment.append(head("GITSTATUS 桌宠", "老大还没登录喵", [settingsButton(), closeToTrayButton()]));
         fragment.append(el("p", "hint", "登录后我才能帮你盯着当天的待办喵～"));
         fragment.append(
             actionsRow([
