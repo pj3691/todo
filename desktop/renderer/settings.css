@@ -189,6 +189,12 @@ h1 {
     width: 104px;
 }
 
+/* 路径输入占满整行 */
+.input-path {
+    width: 100%;
+    min-width: 0;
+}
+
 .input:disabled {
     opacity: 0.5;
 }

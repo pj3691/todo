@@ -63,17 +63,26 @@ function readServerUrl() {
 
 const serverUrl = readServerUrl();
 
+/** 解析 config.json 里相对路径的基准目录：开发态是 desktop/，打包后是 exe 所在目录（asar 内的 __dirname 不可用） */
+function backendBaseDir() {
+    if (!app.isPackaged) return __dirname;
+    return process.env.PORTABLE_EXECUTABLE_DIR || path.dirname(app.getPath("exe"));
+}
+
 // 后台服务启动配置：桌面端发现后台没运行时可以一键拉起它
 function readBackendLaunch() {
     const result = {
-        // 打包后 __dirname 在 app.asar 里，“..”不再是仓库根目录，必须靠配置指定
+        // 打包后 __dirname 在 app.asar 里，“..”不再是仓库根目录，打包态只能靠设置项指定
         cwd: app.isPackaged ? "" : path.join(__dirname, ".."),
         command: "npm run dev"
     };
+    // 设置窗口填的「后台项目目录」优先，config.json 只作为打包默认值兜底
+    const preferred = String(prefs.backendCwd || "").trim();
+    if (preferred) result.cwd = path.resolve(backendBaseDir(), preferred);
     try {
         const config = JSON.parse(fs.readFileSync(path.join(__dirname, "config.json"), "utf8"));
-        if (config && typeof config.backendCwd === "string" && config.backendCwd.trim()) {
-            result.cwd = path.resolve(__dirname, config.backendCwd.trim());
+        if (!preferred && config && typeof config.backendCwd === "string" && config.backendCwd.trim()) {
+            result.cwd = path.resolve(backendBaseDir(), config.backendCwd.trim());
         }
         if (config && typeof config.backendCommand === "string" && config.backendCommand.trim()) {
             result.command = config.backendCommand.trim();
@@ -84,7 +93,13 @@ function readBackendLaunch() {
     return result;
 }
 
-const backendLaunch = readBackendLaunch();
+// 设置项随时可变，启动参数按需重算；改完设置把缓存清掉即可
+let backendLaunchCache = null;
+
+function currentBackendLaunch() {
+    if (!backendLaunchCache) backendLaunchCache = readBackendLaunch();
+    return backendLaunchCache;
+}
 
 /** 后台监听的端口（从 serverUrl 取，用于判断运行状态与终止进程） */
 const backendPort = (() => {
@@ -165,7 +180,7 @@ function killBackendProcessTree() {
         }
         return;
     }
-    const marker = backendLaunch.cwd.replace(/'/g, "''");
+    const marker = currentBackendLaunch().cwd.replace(/'/g, "''");
     const script = [
         "$targets = New-Object System.Collections.Generic.HashSet[int]",
         `Get-NetTCPConnection -LocalPort ${backendPort} -State Listen -ErrorAction SilentlyContinue | ForEach-Object { [void]$targets.Add([int]$_.OwningProcess) }`,
@@ -218,7 +233,9 @@ const prefs = {
     // 贴边镜像：贴右侧时自动转身
     mirror: rawPrefs.mirror === true,
     muted: rawPrefs.muted === true,
-    debug: rawPrefs.debug === true
+    debug: rawPrefs.debug === true,
+    // 后台项目目录：托盘“启动后台”的工作目录，空则回退 config.json
+    backendCwd: typeof rawPrefs.backendCwd === "string" ? rawPrefs.backendCwd.trim() : ""
 };
 
 const sessionState = readJson(files.session, {});
@@ -449,6 +466,7 @@ function buildStatePayload() {
         mirrored: prefs.mirrored,
         mirror: prefs.mirror,
         debug: prefs.debug,
+        backendCwd: prefs.backendCwd,
         flip: shouldFlip(),
         summary: summary
             ? {
@@ -1971,8 +1989,9 @@ async function startBackendFromDesktop() {
         await refreshSummary();
         return { ok: true, message: "后台已经在运行喵" };
     }
+    const backendLaunch = currentBackendLaunch();
     if (!backendLaunch.command || !backendLaunch.cwd) {
-        return { ok: false, message: "desktop/config.json 里没有配置后台启动目录或命令" };
+        return { ok: false, message: "还没设置后台项目目录，先在设置里填写喵" };
     }
 
     backendLaunching = true;
@@ -2744,6 +2763,10 @@ function registerIpc() {
         if (key === "size") {
             prefs.size = clampInt(value, prefs.size, PET_SIZE_MIN, PET_SIZE_MAX);
             resizePetForSize();
+        } else if (key === "backendCwd") {
+            prefs.backendCwd = String(value || "").trim();
+            // 路径变了，托盘“启动后台”的启动参数要重算
+            backendLaunchCache = null;
         } else if (
             key === "mirrored" ||
             key === "mirror" ||

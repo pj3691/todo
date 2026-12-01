@@ -44,7 +44,8 @@
         mirrored: false,
         mirror: false,
         muted: false,
-        debug: false
+        debug: false,
+        backendCwd: ""
     };
     let displaySelect = null;
     let assetThumb = null;
@@ -124,7 +125,8 @@
             mirrored: Boolean(state && state.mirrored),
             mirror: Boolean(state && state.mirror),
             muted: Boolean(state && state.muted),
-            debug: Boolean(state && state.debug)
+            debug: Boolean(state && state.debug),
+            backendCwd: String((state && state.backendCwd) || "").trim()
         };
     }
 
@@ -486,6 +488,29 @@
         return section;
     }
 
+    function buildBackendSection() {
+        const section = el("section", "section");
+        section.append(settingsLabel("后台项目目录", ""));
+
+        // 托盘“启动后台”用的工作目录：本机绝对路径，留空则回退 config.json
+        const row = el("div", "inline-row");
+        const input = document.createElement("input");
+        input.type = "text";
+        input.className = "input input-path";
+        input.spellcheck = false;
+        input.value = prefs.backendCwd || "";
+        input.setAttribute("aria-label", "后台项目目录");
+        input.addEventListener("change", () => {
+            const value = input.value.trim();
+            input.value = value;
+            prefs.backendCwd = value;
+            void api.setPreference("backendCwd", value);
+        });
+        row.append(input);
+        section.append(row);
+        return section;
+    }
+
     function buildDesktopSection() {
         const section = el("section", "section");
         section.append(settingsLabel("桌面桌宠", "桌宠窗口可拖动到任意显示器，可收进 Windows 托盘喵"));
@@ -582,6 +607,7 @@
         fragment.append(buildWorkSection());
         fragment.append(buildDueSection());
         fragment.append(buildAssetSection(errorNode, statusNode));
+        fragment.append(buildBackendSection());
         fragment.append(buildDesktopSection());
         fragment.append(errorNode, statusNode);
         fragment.append(
@@ -600,6 +626,7 @@
         const fragment = document.createDocumentFragment();
         if (runtime.offline) fragment.append(offlineBanner());
         fragment.append(loginCard());
+        fragment.append(buildBackendSection());
         fragment.append(buildDesktopSection());
         fragment.append(buildFooter({}));
         content.replaceChildren(fragment);
