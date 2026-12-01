@@ -147,9 +147,18 @@ function rotateBackendLog() {
  */
 function launchBackendProcess() {
     rotateBackendLog();
+    const backendLaunch = currentBackendLaunch();
     appendBackendLog(
         `\n===== ${new Date().toISOString()} launch: ${backendLaunch.command} (cwd=${backendLaunch.cwd}) =====\n`
     );
+    // 启动目录不对时先记一笔，否则只会看到超时，看不出是 cwd 指错了
+    try {
+        if (!fs.statSync(path.join(backendLaunch.cwd, "package.json")).isFile()) {
+            appendBackendLog(`warn: ${backendLaunch.cwd} 下没有 package.json\n`);
+        }
+    } catch {
+        appendBackendLog(`warn: 启动目录不存在或不可读：${backendLaunch.cwd}\n`);
+    }
     const child = spawn(backendLaunch.command, {
         cwd: backendLaunch.cwd,
         shell: true,
@@ -158,9 +167,12 @@ function launchBackendProcess() {
         // 而该标志与 CREATE_NO_WINDOW（windowsHide）互斥，后者会被忽略，控制台窗口就会冒出来。
         // 与项目管理里启动项目的写法保持一致。
         detached: process.platform !== "win32",
-        stdio: "ignore"
+        // 输出接到 backend.log：npm/nodemon 的报错是排查启动失败的唯一线索
+        stdio: ["ignore", "pipe", "pipe"]
     });
     child.on("error", (error) => appendBackendLog(`spawn error: ${error.message}\n`));
+    child.stdout?.on("data", (chunk) => appendBackendLog(chunk.toString()));
+    child.stderr?.on("data", (chunk) => appendBackendLog(chunk.toString()));
     child.unref();
     return child;
 }
