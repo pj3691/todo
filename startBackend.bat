@@ -1,1 +1,1 @@
-cd "D:\1-WorkFile\program\gitStatus" && npm run dev
+cd /d "%~dp0" && npm run dev

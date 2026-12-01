@@ -186,7 +186,7 @@ MCP 是运行时发现协议：客户端连上服务端后会发一次 \`tools/l
     "gitstatus": {
       "command": "node",
       "args": ["node_modules/tsx/dist/cli.mjs", "src/mcp/main.ts"],
-      "cwd": "d:\\\\1-WorkFile\\\\program\\\\gitStatus",
+      "cwd": "<项目根目录>",
       "env": {
         "GITSTATUS_API_URL": "http://localhost:30012",
         "GITSTATUS_API_KEY": "gsk_你的密钥"
