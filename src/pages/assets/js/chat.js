@@ -765,6 +765,65 @@
         dom.toolFeedback.classList.add(type === "error" ? "is-error" : "is-ok");
     }
 
+    // 折叠只影响浏览体验，不参与保存；分类名稳定，所以按名字记在本地
+    const COLLAPSED_GROUPS_KEY = "gitstatus_chat_tool_groups_collapsed";
+
+    let collapsedGroups = (() => {
+        try {
+            const raw = JSON.parse(localStorage.getItem(COLLAPSED_GROUPS_KEY) || "[]");
+            return new Set(Array.isArray(raw) ? raw.map(String) : []);
+        } catch {
+            return new Set();
+        }
+    })();
+
+    function persistCollapsedGroups() {
+        try {
+            localStorage.setItem(COLLAPSED_GROUPS_KEY, JSON.stringify([...collapsedGroups]));
+        } catch {
+            /* 禁用本地存储时只是不记住折叠状态 */
+        }
+    }
+
+    function groupInputs(group) {
+        return [...group.querySelectorAll("input[data-tool-name]")];
+    }
+
+    /** 组头计数与全选框随勾选变化，0 与全开用不同配色区分 */
+    function updateGroupCount(group) {
+        const inputs = groupInputs(group);
+        const enabled = inputs.filter((input) => input.checked).length;
+        const badge = group.querySelector(".tool-group-count");
+        if (badge) badge.textContent = `${enabled}/${inputs.length}`;
+        const check = group.querySelector(".tool-group-check");
+        if (check) {
+            check.checked = inputs.length > 0 && enabled === inputs.length;
+            check.indeterminate = enabled > 0 && enabled < inputs.length;
+        }
+        group.classList.toggle("is-all", enabled === inputs.length);
+        group.classList.toggle("is-none", enabled === 0);
+    }
+
+    function refreshGroupCounts() {
+        dom.toolPicker.querySelectorAll(".tool-group").forEach(updateGroupCount);
+    }
+
+    function setGroupChecks(group, checked) {
+        groupInputs(group).forEach((input) => {
+            input.checked = checked;
+        });
+        updateGroupCount(group);
+    }
+
+    function setGroupCollapsed(group, label, collapsed) {
+        if (collapsed) collapsedGroups.add(label);
+        else collapsedGroups.delete(label);
+        persistCollapsedGroups();
+        group.classList.toggle("is-collapsed", collapsed);
+        const toggle = group.querySelector(".tool-group-toggle");
+        if (toggle) toggle.setAttribute("aria-expanded", String(!collapsed));
+    }
+
     function openToolModal() {
         dom.toolModal.classList.remove("hidden");
         dom.toolFeedback.classList.add("hidden");
@@ -795,24 +854,52 @@
             return (indexA < 0 ? 99 : indexA) - (indexB < 0 ? 99 : indexB);
         });
         for (const label of labels) {
+            const collapsed = collapsedGroups.has(label);
             const group = node("div", "tool-group");
-            group.appendChild(node("h4", "", label));
+            if (collapsed) group.classList.add("is-collapsed");
+
+            // 组头：本组全选框（一个框管全选/全不选）+ 折叠开关 + 分类名 + 启用计数
+            const title = node("h4", "tool-group-title");
+            const check = document.createElement("input");
+            check.type = "checkbox";
+            check.className = "tool-group-check";
+            check.setAttribute("aria-label", `${label}：全部工具`);
+            check.addEventListener("change", () => setGroupChecks(group, check.checked));
+            const toggle = node("button", "tool-group-toggle");
+            toggle.type = "button";
+            toggle.appendChild(node("span", "tool-group-caret", "▾"));
+            toggle.appendChild(node("span", "tool-group-name", label));
+            toggle.setAttribute("aria-expanded", String(!collapsed));
+            toggle.setAttribute("aria-label", label);
+            toggle.addEventListener("click", () => setGroupCollapsed(group, label, !collapsedGroups.has(label)));
+            title.append(check, toggle, node("span", "tool-group-count"));
+            group.appendChild(title);
+
+            const body = node("div", "tool-group-body");
+            const inner = node("div", "tool-group-inner");
             for (const tool of groups.get(label)) {
                 const row = node("label", "tool-row");
                 const input = document.createElement("input");
                 input.type = "checkbox";
                 input.checked = tool.enabled !== false;
                 input.dataset.toolName = tool.name;
+                input.addEventListener("change", () => {
+                    const owner = input.closest(".tool-group");
+                    if (owner) updateGroupCount(owner);
+                });
                 const main = node("div", "tool-row-main");
-                const title = node("div", "tool-row-title");
-                title.appendChild(document.createTextNode(tool.title || tool.name));
-                title.appendChild(node("span", "tool-row-role", tool.readOnly ? "只读" : "可写"));
-                main.appendChild(title);
+                const rowTitle = node("div", "tool-row-title");
+                rowTitle.appendChild(document.createTextNode(tool.title || tool.name));
+                rowTitle.appendChild(node("span", "tool-row-role", tool.readOnly ? "只读" : "可写"));
+                main.appendChild(rowTitle);
                 if (tool.description) main.appendChild(node("div", "tool-row-desc", tool.description));
                 row.append(input, main);
-                group.appendChild(row);
+                inner.appendChild(row);
             }
+            body.appendChild(inner);
+            group.appendChild(body);
             dom.toolPicker.appendChild(group);
+            updateGroupCount(group);
         }
     }
 
@@ -832,6 +919,7 @@
         dom.toolPicker.querySelectorAll("input[data-tool-name]").forEach((input) => {
             input.checked = checked;
         });
+        refreshGroupCounts();
     }
 
     async function saveTools() {

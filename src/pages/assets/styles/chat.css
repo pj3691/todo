@@ -1114,6 +1114,8 @@ body.chat-body {
     gap: 12px;
     max-height: min(54vh, 460px);
     overflow-y: auto;
+    /* 只声明一轴时另一轴会被算成 auto，长描述会顶出横向滚动条 */
+    overflow-x: hidden;
     margin-bottom: 12px;
     padding-right: 2px;
 }
@@ -1121,15 +1123,116 @@ body.chat-body {
 .tool-group {
     display: flex;
     flex-direction: column;
-    gap: 6px;
 }
 
-.tool-group h4 {
+.tool-group-title {
+    display: flex;
+    align-items: center;
+    gap: 6px;
     margin: 0;
+}
+
+.tool-group-toggle {
+    flex: 1 1 auto;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    min-width: 0;
+    padding: 2px 4px;
+    border: 0;
+    border-radius: 6px;
+    background: transparent;
     color: var(--muted);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+    transition: color 0.15s ease, background 0.15s ease;
+}
+
+.tool-group-toggle:hover {
+    color: var(--text);
+    background: var(--surface-muted);
+}
+
+.tool-group-toggle:focus-visible {
+    outline: 2px solid var(--green);
+    outline-offset: 1px;
+}
+
+.tool-group-caret {
+    flex: none;
+    display: inline-block;
+    font-size: 0.62rem;
+    line-height: 1;
+    transition: transform 0.18s ease;
+}
+
+.tool-group.is-collapsed .tool-group-caret {
+    transform: rotate(-90deg);
+}
+
+.tool-group-name {
     font-size: 0.68rem;
     font-weight: 700;
     letter-spacing: 0.06em;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.tool-group-count {
+    flex: none;
+    padding: 1px 6px;
+    border-radius: 999px;
+    background: var(--surface-muted);
+    color: var(--muted);
+    font-size: 0.62rem;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+}
+
+.tool-group.is-all .tool-group-count {
+    background: var(--green-soft);
+    color: var(--green-strong);
+}
+
+.tool-group.is-none .tool-group-count {
+    background: transparent;
+    border: 1px dashed var(--line-strong);
+}
+
+/* 折叠动画：两态都只有一条轨道，1fr ↔ 0fr 才可插值 */
+.tool-group-body {
+    display: grid;
+    grid-template-rows: 1fr;
+    transition: grid-template-rows 0.18s ease;
+}
+
+.tool-group.is-collapsed .tool-group-body {
+    grid-template-rows: 0fr;
+}
+
+.tool-group-inner {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-height: 0;
+    overflow: hidden;
+}
+
+/* 组头一个框管全选/全不选：部分勾选时靠 indeterminate 显示半选态 */
+.tool-group-check {
+    flex: none;
+    width: 13px;
+    height: 13px;
+    margin: 0;
+    accent-color: var(--green);
+    cursor: pointer;
+}
+
+.tool-group-check:focus-visible {
+    outline: 2px solid var(--green);
+    outline-offset: 1px;
 }
 
 .tool-row {
