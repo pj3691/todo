@@ -396,13 +396,20 @@ export const registerMigrateFeature = (
 
         const currentTables = dbTables(db);
         const sharedTables = importedTables.filter((table) => currentTables.includes(table));
+        // 按列名匹配（忽略顺序）：老库经 ALTER 追加的列与新版 CREATE 的列顺序不同属正常，
+        // 只要列集合一致就能安全搬运；真正缺列 / 多列才拒绝
         for (const table of sharedTables) {
-          const currentColumns = tableColumns(db, table).join(",");
-          const importedColumns = tableColumns(importedDb, table).join(",");
-          if (currentColumns !== importedColumns) {
+          const currentSet = new Set(tableColumns(db, table));
+          const importedSet = new Set(tableColumns(importedDb, table));
+          const missingInImport = [...currentSet].filter((col) => !importedSet.has(col));
+          const extraInImport = [...importedSet].filter((col) => !currentSet.has(col));
+          if (missingInImport.length > 0 || extraInImport.length > 0) {
+            const parts: string[] = [];
+            if (missingInImport.length > 0) parts.push(`迁移包缺少列 ${missingInImport.join("、")}`);
+            if (extraInImport.length > 0) parts.push(`迁移包多出列 ${extraInImport.join("、")}`);
             throw new MigrateError(
               400,
-              `表 ${table} 的字段与当前版本不一致，无法导入；请使用相同版本导出的迁移包`
+              `表 ${table} 的字段与当前版本不一致，无法导入：${parts.join("；")}。请使用相同版本导出的迁移包`
             );
           }
         }
@@ -417,8 +424,10 @@ export const registerMigrateFeature = (
                 db.prepare(`DELETE FROM main.${sqlIdent(table)}`).run();
               }
               for (const table of sharedTables) {
+                // 显式列清单按名映射，避免列顺序不同导致 SELECT * 串列
+                const colList = tableColumns(db, table).map(sqlIdent).join(",");
                 db.prepare(
-                  `INSERT INTO main.${sqlIdent(table)} SELECT * FROM migration_src.${sqlIdent(table)}`
+                  `INSERT INTO main.${sqlIdent(table)} (${colList}) SELECT ${colList} FROM migration_src.${sqlIdent(table)}`
                 ).run();
               }
             });
