@@ -963,6 +963,14 @@ body.chat-body {
     backdrop-filter: blur(2px);
 }
 
+/* 桌面端是软件合成：全屏遮罩的模糊在滚动弹窗内容时要逐帧重算背景层，明显掉帧。
+   这里只关掉模糊、把底色补齐到原来的观感浓度，浏览器版保持毛玻璃。 */
+.desktop-app .llm-modal {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    background: rgba(18, 32, 23, 0.56);
+}
+
 .llm-dialog {
     width: min(480px, 100%);
     max-height: calc(100vh - 40px);
