@@ -11,6 +11,12 @@
     <link rel="stylesheet" href="/pages/assets/styles/components.css">
     <link rel="stylesheet" href="/pages/assets/styles/pet-widget.css">
     <link rel="stylesheet" href="/pages/assets/vendor/md-editor-v3.css">
+    <script>
+        // 桌面端（Electron）标记：供 components.css 及本页样式关闭背景模糊，避免软件合成掉帧
+        if (navigator.userAgent.includes("Electron")) {
+            document.documentElement.classList.add("desktop-app");
+        }
+    </script>
     <style>
         * {
             box-sizing: border-box;
@@ -1724,6 +1730,18 @@
             background: rgba(9, 27, 16, 0.4);
             -webkit-backdrop-filter: blur(4px);
             backdrop-filter: blur(4px);
+        }
+
+        /* 桌面端软件合成下关闭本页背景模糊（侧栏/快捷键面板/抽屉遮罩），避免掉帧 */
+        .desktop-app .memo-shortcuts-layer,
+        .desktop-app .side-panel,
+        .desktop-app .panel-backdrop.is-open {
+            -webkit-backdrop-filter: none;
+            backdrop-filter: none;
+        }
+
+        .desktop-app .side-panel {
+            background: rgba(255, 255, 255, 0.97);
         }
 
         .memo-shortcuts-layer.hidden {

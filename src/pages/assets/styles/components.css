@@ -17,6 +17,27 @@
     backdrop-filter: blur(18px) saturate(150%);
 }
 
+/* ---------- 桌面端性能降级 ----------
+   Electron 走软件合成，大面积 backdrop-filter 会在滚动 / 弹窗时逐帧重算背景，
+   明显掉帧。桌面端统一关掉毛玻璃、改用接近实色的背景；网页版仍保留模糊观感。
+   依赖页面在 Electron 下给 <html> 添加 desktop-app 类（见各页 head 内联脚本）。 */
+.desktop-app .topbar,
+.desktop-app .card,
+.desktop-app .stat-card,
+.desktop-app .toast {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+}
+
+.desktop-app .topbar {
+    background: rgba(250, 252, 250, 0.97);
+}
+
+.desktop-app .card,
+.desktop-app .stat-card {
+    background: rgba(255, 255, 255, 0.97);
+}
+
 .topbar-inner {
     width: 100%;
     max-width: none;

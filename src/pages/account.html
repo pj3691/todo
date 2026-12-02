@@ -6,6 +6,12 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="color-scheme" content="light">
     <title>账号管理 · GitStatus</title>
+    <script>
+        // 桌面端（Electron）标记：供 components.css 关闭大面积背景模糊，避免软件合成掉帧
+        if (navigator.userAgent.includes("Electron")) {
+            document.documentElement.classList.add("desktop-app");
+        }
+    </script>
     <link rel="stylesheet" href="/pages/assets/styles/theme.css">
     <link rel="stylesheet" href="/pages/assets/styles/components.css">
     <link rel="stylesheet" href="/pages/assets/styles/pet-widget.css">
