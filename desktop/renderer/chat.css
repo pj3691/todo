@@ -40,6 +40,16 @@ body {
     -webkit-tap-highlight-color: transparent;
 }
 
+/* 整体禁选是为了点头部按钮、开关工具弹窗时不会顺带刷出一片选中；
+   但回答内容必须能选中复制，所以按区域放开：消息流、确认卡、输入框。
+   选中后 Ctrl+C 走 Chromium 原生复制，无需额外菜单或 IPC。 */
+.msg,
+.confirm-card,
+.chat-composer textarea {
+    -webkit-user-select: text;
+    user-select: text;
+}
+
 /* 与网页版保持同名工具类：发送/停止、空提示条都靠它切换 */
 .hidden {
     display: none !important;
