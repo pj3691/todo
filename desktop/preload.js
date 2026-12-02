@@ -80,6 +80,9 @@ contextBridge.exposeInMainWorld("desktopApi", {
     chatCreateSession: () => ipcRenderer.invoke("chat:create"),
     chatMessages: (id) => ipcRenderer.invoke("chat:messages", String(id || "")),
     chatStats: (id) => ipcRenderer.invoke("chat:stats", String(id || "")),
+    // 助手工具选择：读取当前角色可用的工具清单，保存时只提交被关掉的
+    chatGetTools: () => ipcRenderer.invoke("chat:get-tools"),
+    chatSaveTools: (disabled) => ipcRenderer.invoke("chat:save-tools", Array.isArray(disabled) ? disabled : []),
     chatConfirm: (payload) => ipcRenderer.invoke("chat:confirm", payload || {}),
     chatDeleteSession: (id) => ipcRenderer.invoke("chat:delete", String(id || "")),
     chatSend: (payload) => ipcRenderer.invoke("chat:send", payload || {}),

@@ -17,6 +17,20 @@
             </div>
             <div class="chat-head-actions">
                 <button class="head-btn" id="newBtn" type="button" title="新对话" aria-label="新对话">+</button>
+                <button class="head-btn" id="toolsBtn" type="button" title="助手工具" aria-label="助手工具">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                        stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <line x1="4" y1="21" x2="4" y2="14"></line>
+                        <line x1="4" y1="10" x2="4" y2="3"></line>
+                        <line x1="12" y1="21" x2="12" y2="12"></line>
+                        <line x1="12" y1="8" x2="12" y2="3"></line>
+                        <line x1="20" y1="21" x2="20" y2="16"></line>
+                        <line x1="20" y1="12" x2="20" y2="3"></line>
+                        <line x1="1" y1="14" x2="7" y2="14"></line>
+                        <line x1="9" y1="8" x2="15" y2="8"></line>
+                        <line x1="17" y1="16" x2="23" y2="16"></line>
+                    </svg>
+                </button>
                 <button class="head-btn" id="webBtn" type="button" title="在桌面窗口打开完整页面" aria-label="在桌面窗口打开完整页面">↗</button>
                 <button class="head-btn" id="closeBtn" type="button" title="关闭" aria-label="关闭">×</button>
             </div>
@@ -55,6 +69,30 @@
         </div>
 
         <div class="chat-foot" id="foot">正在读取配置…</div>
+
+        <div class="llm-modal hidden" id="toolModal" role="dialog" aria-modal="true" aria-labelledby="toolModalTitle">
+            <div class="llm-dialog tool-dialog">
+                <header class="llm-head">
+                    <div>
+                        <span class="kicker">Tools</span>
+                        <h2 id="toolModalTitle">助手工具</h2>
+                    </div>
+                    <button class="llm-close" id="toolCloseBtn" type="button" aria-label="关闭">×</button>
+                </header>
+
+                <div class="llm-status" id="toolStatus">关掉当前场景用不到的工具，可以减少每轮对话发给模型的上下文；设置只影响你自己的助手。</div>
+
+                <div class="tool-picker" id="toolPicker"></div>
+                <div class="llm-feedback hidden" id="toolFeedback"></div>
+
+                <footer class="llm-actions">
+                    <button class="dialog-btn" id="toolAllBtn" type="button">全选</button>
+                    <button class="dialog-btn" id="toolNoneBtn" type="button">全不选</button>
+                    <span class="llm-spacer"></span>
+                    <button class="dialog-btn is-primary" id="toolSaveBtn" type="button">保存</button>
+                </footer>
+            </div>
+        </div>
     </div>
 
     <script src="vendor/marked.umd.js"></script>

@@ -16,6 +16,14 @@
         sessionSelect: document.getElementById("sessionSelect"),
         deleteBtn: document.getElementById("deleteBtn"),
         newBtn: document.getElementById("newBtn"),
+        toolsBtn: document.getElementById("toolsBtn"),
+        toolModal: document.getElementById("toolModal"),
+        toolCloseBtn: document.getElementById("toolCloseBtn"),
+        toolPicker: document.getElementById("toolPicker"),
+        toolFeedback: document.getElementById("toolFeedback"),
+        toolAllBtn: document.getElementById("toolAllBtn"),
+        toolNoneBtn: document.getElementById("toolNoneBtn"),
+        toolSaveBtn: document.getElementById("toolSaveBtn"),
         webBtn: document.getElementById("webBtn"),
         closeBtn: document.getElementById("closeBtn"),
         notice: document.getElementById("notice"),
@@ -40,7 +48,11 @@
         noticeTimer: 0,
         attachments_: 0,
         /** 当前会话的 token 统计，由主进程代理 /chat/sessions/:id/stats */
-        stats: null
+        stats: null,
+        /** 工具清单（含开启状态），来自主进程代理的 /chat/tools */
+        toolCatalog: [],
+        /** 已折叠的分类名 */
+        collapsedGroups: new Set()
     };
 
     const FILE_ICON =
@@ -558,6 +570,7 @@
         state.offline = Boolean(snapshot.offline);
         renderFoot(snapshot);
         renderSessions();
+        syncToolsEntry();
     }
 
     // ---------- 发送 ----------
@@ -726,6 +739,186 @@
         api.chatStop();
     }
 
+    // ---------- 助手工具选择 ----------
+
+    // 分组口径与网页版 chat.js 保持一致
+    function toolGroupOf(name) {
+        if (name.startsWith("gitstatus_memo")) return "备忘录";
+        if (/^gitstatus_project_(start|stop|restart)$/.test(name)) return "项目启停";
+        if (name.startsWith("gitstatus_todo") || name.startsWith("gitstatus_category") || name.startsWith("gitstatus_tag")) return "待办";
+        if (name.startsWith("gitstatus_project") || name.startsWith("gitstatus_port")) return "项目";
+        return "账号与时间";
+    }
+
+    function setToolFeedback(text, type) {
+        if (!text) {
+            dom.toolFeedback.classList.add("hidden");
+            return;
+        }
+        dom.toolFeedback.textContent = text;
+        dom.toolFeedback.classList.remove("hidden", "is-ok", "is-error");
+        dom.toolFeedback.classList.add(type === "error" ? "is-error" : "is-ok");
+    }
+
+    // 浮窗每次打开都重建，折叠状态只留在内存里
+    function groupInputs(group) {
+        return [...group.querySelectorAll("input[data-tool-name]")];
+    }
+
+    function updateGroupCount(group) {
+        const inputs = groupInputs(group);
+        const enabled = inputs.filter((input) => input.checked).length;
+        const badge = group.querySelector(".tool-group-count");
+        if (badge) badge.textContent = `${enabled}/${inputs.length}`;
+        const check = group.querySelector(".tool-group-check");
+        if (check) {
+            check.checked = inputs.length > 0 && enabled === inputs.length;
+            check.indeterminate = enabled > 0 && enabled < inputs.length;
+        }
+        group.classList.toggle("is-all", enabled === inputs.length);
+        group.classList.toggle("is-none", enabled === 0);
+    }
+
+    function refreshGroupCounts() {
+        dom.toolPicker.querySelectorAll(".tool-group").forEach(updateGroupCount);
+    }
+
+    function setGroupChecks(group, checked) {
+        groupInputs(group).forEach((input) => {
+            input.checked = checked;
+        });
+        updateGroupCount(group);
+    }
+
+    function setGroupCollapsed(group, label, collapsed) {
+        if (collapsed) state.collapsedGroups.add(label);
+        else state.collapsedGroups.delete(label);
+        group.classList.toggle("is-collapsed", collapsed);
+        const toggle = group.querySelector(".tool-group-toggle");
+        if (toggle) toggle.setAttribute("aria-expanded", String(!collapsed));
+    }
+
+    function renderTools(tools) {
+        state.toolCatalog = Array.isArray(tools) ? tools : [];
+        dom.toolPicker.replaceChildren();
+        setToolFeedback("");
+        if (state.toolCatalog.length === 0) {
+            dom.toolPicker.appendChild(node("div", "tool-empty", "当前角色没有可用工具。"));
+            return;
+        }
+        const groups = new Map();
+        for (const tool of state.toolCatalog) {
+            const label = toolGroupOf(tool.name);
+            if (!groups.has(label)) groups.set(label, []);
+            groups.get(label).push(tool);
+        }
+        const order = ["待办", "备忘录", "项目", "项目启停", "账号与时间"];
+        const labels = [...groups.keys()].sort((a, b) => {
+            const indexA = order.indexOf(a);
+            const indexB = order.indexOf(b);
+            return (indexA < 0 ? 99 : indexA) - (indexB < 0 ? 99 : indexB);
+        });
+        for (const label of labels) {
+            const collapsed = state.collapsedGroups.has(label);
+            const group = node("div", "tool-group");
+            if (collapsed) group.classList.add("is-collapsed");
+
+            // 组头：本组全选框（一个框管全选/全不选）+ 折叠开关 + 分类名 + 启用计数
+            const title = node("h4", "tool-group-title");
+            const check = document.createElement("input");
+            check.type = "checkbox";
+            check.className = "tool-group-check";
+            check.setAttribute("aria-label", `${label}：全部工具`);
+            check.addEventListener("change", () => setGroupChecks(group, check.checked));
+            const toggle = node("button", "tool-group-toggle");
+            toggle.type = "button";
+            toggle.appendChild(node("span", "tool-group-caret", "▾"));
+            toggle.appendChild(node("span", "tool-group-name", label));
+            toggle.setAttribute("aria-expanded", String(!collapsed));
+            toggle.setAttribute("aria-label", label);
+            toggle.addEventListener("click", () => setGroupCollapsed(group, label, !state.collapsedGroups.has(label)));
+            title.append(check, toggle, node("span", "tool-group-count"));
+            group.appendChild(title);
+
+            const body = node("div", "tool-group-body");
+            const inner = node("div", "tool-group-inner");
+            for (const tool of groups.get(label)) {
+                const row = node("label", "tool-row");
+                const input = document.createElement("input");
+                input.type = "checkbox";
+                input.checked = tool.enabled !== false;
+                input.dataset.toolName = tool.name;
+                input.addEventListener("change", () => {
+                    const owner = input.closest(".tool-group");
+                    if (owner) updateGroupCount(owner);
+                });
+                const main = node("div", "tool-row-main");
+                const rowTitle = node("div", "tool-row-title");
+                rowTitle.appendChild(document.createTextNode(tool.title || tool.name));
+                rowTitle.appendChild(node("span", "tool-row-role", tool.readOnly ? "只读" : "可写"));
+                main.appendChild(rowTitle);
+                if (tool.description) main.appendChild(node("div", "tool-row-desc", tool.description));
+                row.append(input, main);
+                inner.appendChild(row);
+            }
+            body.appendChild(inner);
+            group.appendChild(body);
+            dom.toolPicker.appendChild(group);
+            updateGroupCount(group);
+        }
+    }
+
+    function openToolModal() {
+        dom.toolModal.classList.remove("hidden");
+        void refreshTools();
+    }
+
+    function closeToolModal() {
+        dom.toolModal.classList.add("hidden");
+    }
+
+    async function refreshTools() {
+        const result = await api.chatGetTools();
+        if (!result || !result.ok) {
+            dom.toolPicker.replaceChildren();
+            setToolFeedback((result && result.message) || "读取工具列表失败", "error");
+            return;
+        }
+        renderTools(result.json && result.json.tools);
+    }
+
+    function setAllToolChecks(checked) {
+        dom.toolPicker.querySelectorAll("input[data-tool-name]").forEach((input) => {
+            input.checked = checked;
+        });
+        refreshGroupCounts();
+    }
+
+    async function saveTools() {
+        const disabled = [...dom.toolPicker.querySelectorAll("input[data-tool-name]")]
+            .filter((input) => !input.checked)
+            .map((input) => input.dataset.toolName);
+        dom.toolSaveBtn.disabled = true;
+        try {
+            const result = await api.chatSaveTools(disabled);
+            if (!result || !result.ok) {
+                setToolFeedback((result && result.message) || "保存失败", "error");
+                return;
+            }
+            renderTools(result.json && result.json.tools);
+            const enabledCount = state.toolCatalog.filter((tool) => tool.enabled !== false).length;
+            setToolFeedback(`已保存：启用 ${enabledCount}/${state.toolCatalog.length} 个工具，下一次对话生效。`, "ok");
+        } finally {
+            dom.toolSaveBtn.disabled = false;
+        }
+    }
+
+    /** 未登录时没有可读的工具清单，入口先藏起来 */
+    function syncToolsEntry() {
+        if (!dom.toolsBtn) return;
+        dom.toolsBtn.classList.toggle("hidden", !state.loggedIn);
+    }
+
     // ---------- 事件 ----------
 
     function bindEvents() {
@@ -734,6 +927,19 @@
         dom.newBtn.addEventListener("click", () => void createSession());
         dom.deleteBtn.addEventListener("click", () => void deleteSession());
         dom.attachBtn.addEventListener("click", () => void pickAttachments());
+        dom.toolsBtn.addEventListener("click", () => openToolModal());
+        dom.toolCloseBtn.addEventListener("click", () => closeToolModal());
+        dom.toolModal.addEventListener("click", (event) => {
+            if (event.target === dom.toolModal) closeToolModal();
+        });
+        dom.toolAllBtn.addEventListener("click", () => setAllToolChecks(true));
+        dom.toolNoneBtn.addEventListener("click", () => setAllToolChecks(false));
+        dom.toolSaveBtn.addEventListener("click", () => void saveTools());
+
+        // 浮窗是置顶窗口，Esc 只用来收工具弹窗，不动对话
+        document.addEventListener("keydown", (event) => {
+            if (event.key === "Escape" && !dom.toolModal.classList.contains("hidden")) closeToolModal();
+        });
         dom.sendBtn.addEventListener("click", () => void send());
         dom.stopBtn.addEventListener("click", () => stop());
 
@@ -771,6 +977,7 @@
         state.sessions = snapshot.sessions || [];
         renderFoot(snapshot);
         renderSessions();
+        syncToolsEntry();
 
         if (!state.loggedIn) {
             renderEmptyLogin();

@@ -48,6 +48,7 @@ body {
 /* ---------- 卡片 ---------- */
 
 .chat-card {
+    position: relative;
     height: 100%;
     display: flex;
     flex-direction: column;
@@ -813,4 +814,348 @@ body {
     margin-top: 1px;
     color: var(--text-soft);
     font-variant-numeric: tabular-nums;
+}
+
+/* ---------- 助手工具弹窗 ---------- */
+
+/* 类名与网页版 chat.css 对齐，尺寸按 400 宽浮窗收紧 */
+.llm-modal {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 14px;
+    background: rgba(23, 35, 27, 0.34);
+    animation: tool-modal-in 0.16s ease;
+}
+
+@keyframes tool-modal-in {
+    from {
+        opacity: 0;
+    }
+    to {
+        opacity: 1;
+    }
+}
+
+.llm-dialog {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    width: 100%;
+    max-height: 100%;
+    padding: 12px 13px;
+    border: 1px solid var(--line);
+    border-radius: 13px;
+    background: var(--surface);
+    box-sizing: border-box;
+}
+
+.llm-head {
+    flex: none;
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.llm-head h2 {
+    margin: 1px 0 0;
+    color: var(--text);
+    font-size: 0.88rem;
+    font-weight: 760;
+}
+
+.llm-close {
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: 24px;
+    height: 24px;
+    padding: 0;
+    border: 0;
+    border-radius: 7px;
+    background: transparent;
+    color: var(--muted);
+    font-size: 1rem;
+    line-height: 1;
+    cursor: pointer;
+    transition: background 0.15s ease, color 0.15s ease;
+}
+
+.llm-close:hover {
+    background: var(--surface-muted);
+    color: var(--text);
+}
+
+.llm-status {
+    flex: none;
+    color: var(--muted);
+    font-size: 0.66rem;
+    line-height: 1.55;
+}
+
+.llm-feedback {
+    flex: none;
+    padding: 6px 8px;
+    border-radius: 8px;
+    font-size: 0.68rem;
+    line-height: 1.5;
+    word-break: break-word;
+}
+
+.llm-feedback.is-ok {
+    background: var(--green-soft);
+    color: var(--green-strong);
+}
+
+.llm-feedback.is-error {
+    background: var(--red-soft);
+    color: var(--red);
+}
+
+.llm-actions {
+    flex: none;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.llm-spacer {
+    flex: 1 1 auto;
+}
+
+.dialog-btn {
+    height: 28px;
+    padding: 0 10px;
+    border: 1px solid var(--line-strong);
+    border-radius: 8px;
+    background: var(--surface);
+    color: var(--text-soft);
+    font: inherit;
+    font-size: 0.72rem;
+    cursor: pointer;
+    transition: border-color 0.15s ease, background 0.15s ease, color 0.15s ease;
+}
+
+.dialog-btn:hover:not(:disabled) {
+    border-color: var(--green);
+    background: var(--green-soft);
+    color: var(--green-strong);
+}
+
+.dialog-btn:disabled {
+    cursor: not-allowed;
+    opacity: 0.5;
+}
+
+.dialog-btn.is-primary {
+    border-color: var(--green);
+    background: var(--green);
+    color: #fff;
+}
+
+.dialog-btn.is-primary:hover:not(:disabled) {
+    border-color: var(--green-strong);
+    background: var(--green-strong);
+    color: #fff;
+}
+
+.dialog-btn:focus-visible {
+    outline: 2px solid var(--green);
+    outline-offset: 1px;
+}
+
+.tool-picker {
+    flex: 1 1 auto;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    min-height: 0;
+    overflow-y: auto;
+    /* 只声明一轴时另一轴会被算成 auto，长描述会顶出横向滚动条 */
+    overflow-x: hidden;
+    padding-right: 2px;
+}
+
+.tool-group {
+    display: flex;
+    flex-direction: column;
+}
+
+.tool-group-title {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    margin: 0;
+}
+
+.tool-group-toggle {
+    flex: 1 1 auto;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    min-width: 0;
+    padding: 2px 4px;
+    border: 0;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--muted);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+    transition: color 0.15s ease, background 0.15s ease;
+}
+
+.tool-group-toggle:hover {
+    color: var(--text);
+    background: var(--surface-muted);
+}
+
+.tool-group-toggle:focus-visible {
+    outline: 2px solid var(--green);
+    outline-offset: 1px;
+}
+
+.tool-group-caret {
+    flex: none;
+    display: inline-block;
+    font-size: 0.6rem;
+    line-height: 1;
+    transition: transform 0.18s ease;
+}
+
+.tool-group.is-collapsed .tool-group-caret {
+    transform: rotate(-90deg);
+}
+
+.tool-group-name {
+    font-size: 0.66rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.tool-group-count {
+    flex: none;
+    padding: 1px 6px;
+    border-radius: 999px;
+    background: var(--surface-muted);
+    color: var(--muted);
+    font-size: 0.6rem;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+}
+
+.tool-group.is-all .tool-group-count {
+    background: var(--green-soft);
+    color: var(--green-strong);
+}
+
+.tool-group.is-none .tool-group-count {
+    background: transparent;
+    border: 1px dashed var(--line-strong);
+}
+
+/* 折叠动画：两态都只有一条轨道，1fr ↔ 0fr 才可插值 */
+.tool-group-body {
+    display: grid;
+    grid-template-rows: 1fr;
+    transition: grid-template-rows 0.18s ease;
+}
+
+.tool-group.is-collapsed .tool-group-body {
+    grid-template-rows: 0fr;
+}
+
+.tool-group-inner {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    min-height: 0;
+    overflow: hidden;
+    /* 折叠态行高是 0，padding 必须算进高度才不会漏出一条缝 */
+    box-sizing: border-box;
+    padding-top: 5px;
+}
+
+/* 组头一个框管全选/全不选：部分勾选时靠 indeterminate 显示半选态 */
+.tool-group-check {
+    flex: none;
+    width: 12px;
+    height: 12px;
+    margin: 0;
+    accent-color: var(--green);
+    cursor: pointer;
+}
+
+.tool-group-check:focus-visible {
+    outline: 2px solid var(--green);
+    outline-offset: 1px;
+}
+
+.tool-row {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    padding: 7px 9px;
+    border: 1px solid var(--line);
+    border-radius: 9px;
+    background: var(--surface);
+    cursor: pointer;
+    transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.tool-row:hover {
+    border-color: #cfe3d6;
+    background: #fbfefc;
+}
+
+.tool-row input {
+    margin: 3px 0 0;
+    accent-color: var(--green);
+    cursor: pointer;
+}
+
+.tool-row-main {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+}
+
+.tool-row-title {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+    color: var(--text);
+    font-size: 0.76rem;
+    font-weight: 650;
+}
+
+.tool-row-role {
+    padding: 1px 6px;
+    border-radius: 999px;
+    background: var(--surface-muted);
+    color: var(--muted);
+    font-size: 0.58rem;
+    font-weight: 700;
+}
+
+.tool-row-desc {
+    color: var(--muted);
+    font-size: 0.66rem;
+    line-height: 1.5;
+    word-break: break-word;
+}
+
+.tool-empty {
+    padding: 14px 0;
+    color: var(--muted);
+    font-size: 0.72rem;
+    text-align: center;
 }

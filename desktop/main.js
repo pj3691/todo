@@ -2610,6 +2610,15 @@ function registerIpc() {
         if (!senderIs(event, chatWin)) return { ok: false };
         return chatRequest("GET", `/sessions/${encodeURIComponent(String(id))}/stats`);
     });
+    // 助手工具选择：和网页版走同一个接口，浮窗里也能按分类开关
+    ipcMain.handle("chat:get-tools", async (event) => {
+        if (!senderIs(event, chatWin)) return { ok: false };
+        return chatRequest("GET", "/tools");
+    });
+    ipcMain.handle("chat:save-tools", async (event, disabled) => {
+        if (!senderIs(event, chatWin)) return { ok: false };
+        return chatRequest("PUT", "/tools", { disabled: Array.isArray(disabled) ? disabled : [] });
+    });
     // 项目启停的人工确认：工具在 SSE 请求里挂起，这里把「允许/拒绝」送回去
     ipcMain.handle("chat:confirm", async (event, payload) => {
         if (!senderIs(event, chatWin)) return { ok: false };
