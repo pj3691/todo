@@ -6,6 +6,7 @@
  * - files/todo-images/**      待办图片与附件
  * - files/chat-uploads/**     对话附件暂存目录
  * - files/pet-assets/**       桌宠角色素材
+ * - files/memo-files/**       备忘录的 PDF 原件
  * - files/llm-credentials.json 页面保存的模型配置
  * - config/config.json        站点配置（JWT 密钥、代理开关等）
  * - manifest.json             清单与业务数据统计
@@ -35,7 +36,7 @@ export type MigrateFeatureOptions = {
 };
 
 /** 需要随迁移包一起搬运的运行时目录与文件 */
-const DATA_DIRS = ["todo-images", "chat-uploads", "pet-assets"];
+const DATA_DIRS = ["todo-images", "chat-uploads", "pet-assets", "memo-files"];
 const DATA_FILES = ["llm-credentials.json"];
 /** 统计用表与中文名 */
 const COUNT_TABLES: Array<[string, string]> = [

@@ -1,16 +1,32 @@
+import crypto from "crypto";
 import express from "express";
+import fs from "fs";
+import multer from "multer";
+import path from "path";
 import type Database from "better-sqlite3";
 
 /**
  * 备忘录模块：单表存储 Markdown 文本，按更新时间倒序返回。
  * 读取对所有登录账号开放，写操作要求读写及以上角色（沿用 todo / projects 的约定）。
+ * kind = 'pdf' 的备忘录没有正文，PDF 原件落盘，打开时只读预览（浏览器自带查看器）。
  */
+
+/** PDF 原件的落盘目录，与待办附件同一套约定：只存 uuid 命名的文件，路径不出后端 */
+const memoFilesDir = path.resolve("./src/output/memo-files");
+/** 不做单文件大小上限（整本扫描版书籍动辄几百 MB），只给孤儿文件留一小时宽限期 */
+const ORPHAN_PDF_GRACE_MS = 60 * 60 * 1000;
+
+type MemoKind = "md" | "pdf";
 
 type MemoRow = {
     id: number;
     title: string;
     content: string;
     folder: string;
+    kind: MemoKind;
+    file_name: string;
+    file_stored: string;
+    file_size: number;
     created_by: number | null;
     created_at: string;
     updated_at: string;
@@ -21,6 +37,10 @@ type MemoDto = {
     title: string;
     content: string;
     folder: string;
+    kind: MemoKind;
+    fileName: string;
+    fileSize: number;
+    fileUrl: string;
     createdBy: number | null;
     createdAt: string;
     updatedAt: string;
@@ -101,6 +121,10 @@ export const registerMemoFeature = (
             title TEXT NOT NULL,
             content TEXT NOT NULL DEFAULT '',
             folder TEXT NOT NULL DEFAULT '',
+            kind TEXT NOT NULL DEFAULT 'md',
+            file_name TEXT NOT NULL DEFAULT '',
+            file_stored TEXT NOT NULL DEFAULT '',
+            file_size INTEGER NOT NULL DEFAULT 0,
             created_by INTEGER,
             created_at TEXT NOT NULL,
             updated_at TEXT NOT NULL
@@ -115,6 +139,44 @@ export const registerMemoFeature = (
             updated_at TEXT NOT NULL
         );
     `);
+
+    // 兼容旧库：PDF 备忘录是后加的能力，缺哪列补哪列，老数据一律按 Markdown 处理
+    const memoColumns = db.prepare("PRAGMA table_info(memos)").all() as Array<{ name: string }>;
+    const addMemoColumn = (name: string, definition: string): void => {
+        if (!memoColumns.some((column) => column.name === name)) {
+            db.exec(`ALTER TABLE memos ADD COLUMN ${definition}`);
+        }
+    };
+    addMemoColumn("kind", "kind TEXT NOT NULL DEFAULT 'md'");
+    addMemoColumn("file_name", "file_name TEXT NOT NULL DEFAULT ''");
+    addMemoColumn("file_stored", "file_stored TEXT NOT NULL DEFAULT ''");
+    addMemoColumn("file_size", "file_size INTEGER NOT NULL DEFAULT 0");
+
+    if (!fs.existsSync(memoFilesDir)) fs.mkdirSync(memoFilesDir, { recursive: true });
+
+    // 没有大小上限、又改成边收边写盘，中断的上传会在目录里留下没人认领的半截文件；
+    // 启动时按库里的引用清一遍。带一小时宽限期，避开正在写入或正在恢复中的文件
+    const sweepOrphanPdfs = (): void => {
+        const referenced = new Set(
+            (
+                db.prepare("SELECT file_stored FROM memos WHERE file_stored <> ''").all() as Array<{
+                    file_stored: string;
+                }>
+            ).map((row) => path.basename(row.file_stored))
+        );
+        const deadline = Date.now() - ORPHAN_PDF_GRACE_MS;
+        for (const name of fs.readdirSync(memoFilesDir)) {
+            if (referenced.has(name) || !name.toLowerCase().endsWith(".pdf")) continue;
+            try {
+                if (fs.statSync(path.join(memoFilesDir, name)).mtimeMs > deadline) continue;
+                fs.rmSync(path.join(memoFilesDir, name), { force: true });
+                logInfo(`[memos] removed orphan pdf ${name}`);
+            } catch (error) {
+                logError(`[memos] failed to inspect orphan pdf ${name}`, error);
+            }
+        }
+    };
+    sweepOrphanPdfs();
 
     // 兼容旧库：分组层级是后加字段
     const folderColumns = db.prepare("PRAGMA table_info(memo_folders)").all() as Array<{ name: string }>;
@@ -137,8 +199,8 @@ export const registerMemoFeature = (
     );
     const getMemoStmt = db.prepare("SELECT * FROM memos WHERE id = ?");
     const insertMemoStmt = db.prepare(
-        `INSERT INTO memos (title, content, folder, created_by, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?)`
+        `INSERT INTO memos (title, content, folder, kind, file_name, file_stored, file_size, created_by, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
     );
     const updateMemoStmt = db.prepare(
         "UPDATE memos SET title = ?, content = ?, folder = ?, updated_at = ? WHERE id = ?"
@@ -168,15 +230,23 @@ export const registerMemoFeature = (
         "UPDATE memos SET folder = ?, updated_at = ? WHERE folder = ?"
     );
 
-    const toDto = (row: MemoRow): MemoDto => ({
-        id: row.id,
-        title: row.title,
-        content: row.content,
-        folder: row.folder || "",
-        createdBy: row.created_by ?? null,
-        createdAt: row.created_at,
-        updatedAt: row.updated_at,
-    });
+    const toDto = (row: MemoRow): MemoDto => {
+        const kind: MemoKind = row.kind === "pdf" ? "pdf" : "md";
+        return {
+            id: row.id,
+            title: row.title,
+            content: row.content,
+            folder: row.folder || "",
+            kind,
+            fileName: row.file_name || "",
+            fileSize: Number(row.file_size) || 0,
+            // PDF 原件走带鉴权的读取接口，前端取回 blob 再交给浏览器查看器
+            fileUrl: kind === "pdf" && row.file_stored ? `${apiPrefix}/memos/files/${row.id}` : "",
+            createdBy: row.created_by ?? null,
+            createdAt: row.created_at,
+            updatedAt: row.updated_at,
+        };
+    };
 
     const toFolderDto = (row: MemoFolderRow) => ({
         name: row.name,
@@ -275,6 +345,36 @@ export const registerMemoFeature = (
         res.status(500).json({ res: false, message: "备忘录操作失败，请查看服务端日志" });
     };
 
+    // PDF 上传：只认 PDF，避免这个入口被当成通用文件仓库。
+    // 不设大小上限，所以用 diskStorage 边收边写盘——几百 MB 的扫描版书走内存中转
+    // 会整份压在进程里，多设备同时传就更吃不下。文件名在这里就定成 uuid，后续只认领
+    const pdfUpload = multer({
+        storage: multer.diskStorage({
+            destination: (_req, _file, cb) => cb(null, memoFilesDir),
+            filename: (_req, _file, cb) => cb(null, `${crypto.randomUUID()}.pdf`)
+        }),
+        limits: { files: 1 },
+        fileFilter: (_req, file, cb) => {
+            const name = String(file.originalname || "").toLowerCase();
+            if (file.mimetype === "application/pdf" || name.endsWith(".pdf")) {
+                cb(null, true);
+                return;
+            }
+            cb(new MemoError(400, "只支持 PDF 文件"));
+        }
+    }).single("file");
+
+    const runPdfUpload = (req: express.Request, res: express.Response): Promise<void> =>
+        new Promise((resolve, reject) => {
+            pdfUpload(req, res, (error: unknown) => {
+                if (error) reject(error);
+                else resolve();
+            });
+        });
+
+    /** 只取 basename，库里存的本来就是 uuid 文件名，顺带堵死路径拼接 */
+    const memoFilePath = (storedName: string): string => path.join(memoFilesDir, path.basename(storedName));
+
     memoRouter.get("/", (_req, res) => {
         const rows = listMemosStmt.all() as MemoRow[];
         res.json({ res: true, memos: rows.map(toDto) });
@@ -339,6 +439,96 @@ export const registerMemoFeature = (
         }
     });
 
+    // ---------- PDF 备忘录：上传与只读预览 ----------
+    memoRouter.post("/files", async (req, res) => {
+        let storedName = "";
+        let inserted = false;
+        try {
+            const request = req as AuthedRequest;
+            await runPdfUpload(req, res);
+            const file = req.file;
+            if (!file) throw new MemoError(400, "请选择 PDF 文件");
+            // 边收边写盘，文件已经在目录里了；先认领名字，后面任何一步失败都要清掉
+            storedName = file.filename;
+            const originalName = String(file.originalname || "未命名 PDF")
+                .replace(/\s+/g, " ")
+                .trim()
+                .slice(0, 255);
+            // 标题留空时用去掉扩展名的文件名，和 Markdown 备忘录取正文首行当标题的思路一致
+            const title = parseTitle(req.body?.title, originalName.replace(/\.pdf$/i, "") || "未命名备忘录");
+            const folder = parseFolder(req.body?.folder);
+            const now = formatDateTime();
+            const info = insertMemoStmt.run(
+                title,
+                "",
+                folder,
+                "pdf",
+                originalName,
+                storedName,
+                file.size,
+                request.user?.userId ?? null,
+                now,
+                now
+            );
+            inserted = true;
+            const row = getMemoStmt.get(Number(info.lastInsertRowid)) as MemoRow;
+            ensureFolder(folder);
+            logInfo(
+                `[memos] created pdf memo ${row.id} (${originalName}, ${file.size} bytes) by ${request.user?.username || "unknown"}`
+            );
+            res.status(201).json({ res: true, memo: toDto(row) });
+        } catch (error) {
+            // multer 在流被写坏之前就已经把 uuid 文件名挂到 req.file 上了，
+            // 半截文件也在这儿一并收掉，不必等下次启动的孤儿清理
+            const partial = req.file?.filename;
+            if (!storedName && partial) storedName = partial;
+            // 建行失败就清掉刚落盘的文件；已经建行的话保留，交给删除接口清理
+            if (storedName && !inserted) {
+                try {
+                    fs.rmSync(memoFilePath(storedName), { force: true });
+                } catch {
+                    logError(`[memos] failed to remove orphan pdf ${storedName}`);
+                }
+            }
+            fail(res, error);
+        }
+    });
+
+    // 只回 kind='pdf' 且确实有文件的记录，文件名取自库里的 uuid，不接受外部拼接
+    memoRouter.get("/files/:id", (req, res) => {
+        try {
+            const id = Number(req.params.id);
+            if (!Number.isInteger(id) || id <= 0) throw new MemoError(400, "无效的备忘录 ID");
+            const row = getMemoStmt.get(id) as MemoRow | undefined;
+            if (!row || row.kind !== "pdf" || !row.file_stored) throw new MemoError(404, "PDF 不存在");
+            const fullPath = memoFilePath(row.file_stored);
+            let fileSize = 0;
+            try {
+                fileSize = fs.statSync(fullPath).size;
+            } catch {
+                throw new MemoError(404, "PDF 文件已丢失，请重新上传");
+            }
+            res.setHeader("X-Content-Type-Options", "nosniff");
+            res.setHeader("Cache-Control", "private, max-age=3600");
+            res.setHeader("Content-Type", "application/pdf");
+            // 给上长度，浏览器自带查看器才能显示加载进度
+            res.setHeader("Content-Length", String(fileSize));
+            // inline 让浏览器自带的查看器直接渲染，中文文件名走 RFC 5987 编码
+            res.setHeader(
+                "Content-Disposition",
+                `inline; filename*=UTF-8''${encodeURIComponent(row.file_name || `${row.id}.pdf`)}`
+            );
+            const stream = fs.createReadStream(fullPath);
+            stream.on("error", () => {
+                logError(`[memos] failed to stream pdf of memo ${id}`);
+                res.destroy();
+            });
+            stream.pipe(res);
+        } catch (error) {
+            fail(res, error);
+        }
+    });
+
     memoRouter.post("/", (req, res) => {
         try {
             const request = req as AuthedRequest;
@@ -350,6 +540,10 @@ export const registerMemoFeature = (
                 title,
                 content,
                 folder,
+                "md",
+                "",
+                "",
+                0,
                 request.user?.userId ?? null,
                 now,
                 now
@@ -373,8 +567,11 @@ export const registerMemoFeature = (
                 req.body?.title === undefined
                     ? row.title
                     : parseTitle(req.body.title, "未命名备忘录");
+            // PDF 备忘录没有正文：忽略传入的 content，这类记录只允许改标题与分组
             const content =
-                req.body?.content === undefined ? row.content : parseContent(req.body.content);
+                row.kind === "pdf" || req.body?.content === undefined
+                    ? row.content
+                    : parseContent(req.body.content);
             const folder = req.body?.folder === undefined ? row.folder : parseFolder(req.body.folder);
             updateMemoStmt.run(title, content, folder, formatDateTime(), id);
             ensureFolder(folder);
@@ -389,8 +586,17 @@ export const registerMemoFeature = (
         try {
             const id = Number(req.params.id);
             if (!Number.isInteger(id) || id <= 0) throw new MemoError(400, "无效的备忘录 ID");
-            const info = deleteMemoStmt.run(id);
-            if (!info.changes) throw new MemoError(404, "备忘录不存在");
+            const row = getMemoStmt.get(id) as MemoRow | undefined;
+            if (!row) throw new MemoError(404, "备忘录不存在");
+            deleteMemoStmt.run(id);
+            // 行没了 PDF 原件就是孤儿文件，顺手清理；删文件失败只记日志，不回滚删除
+            if (row.kind === "pdf" && row.file_stored) {
+                try {
+                    fs.rmSync(memoFilePath(row.file_stored), { force: true });
+                } catch {
+                    logError(`[memos] failed to remove pdf file of memo ${id}`);
+                }
+            }
             logInfo(`[memos] deleted ${id}`);
             res.json({ res: true });
         } catch (error) {

@@ -7,8 +7,37 @@
 
     const Auth = window.GitStatusAuth;
     const SAVE_DELAY = 800;
+    // 正文超过这个量就分帧打开：预览渲染出的节点数远多于源码字符数，
+    // 几百 KB 的文档排版要几百毫秒，和弹窗外壳挤在同一帧会让整扇弹窗一起卡住
+    const DEFER_LAYOUT_BYTES = 40 * 1024;
     const PAGE_SIZE_DEFAULT = 24;
     const UNGROUPED = "__ungrouped__";
+    // 编辑器正文可选字体，与 memo.html 里字体下拉一一对应：
+    // value 存偏好、label 进下拉、stack 写进弹窗的 --memo-editor-font；
+    // default 不带字族，正文沿用页面与库自带字体。stack 里带上别名与回退档，
+    // 系统没装那个字体时自动落到下一档，不会变成空白。
+    const EDITOR_FONTS = [
+        { value: "default", label: "系统默认", stack: "" },
+        { value: "yahei", label: "微软雅黑", stack: '"Microsoft YaHei", "微软雅黑", "PingFang SC", sans-serif' },
+        { value: "siyuan", label: "思源黑体", stack: '"Source Han Sans SC", "Noto Sans SC", "Microsoft YaHei", sans-serif' },
+        { value: "pingfang", label: "苹方", stack: '"PingFang SC", "苹方-简", "Microsoft YaHei", sans-serif' },
+        { value: "hei", label: "黑体", stack: 'SimHei, "黑体", "Microsoft YaHei", sans-serif' },
+        { value: "song", label: "宋体", stack: 'SimSun, "宋体", "Songti SC", serif' },
+        { value: "kaiti", label: "楷体", stack: 'KaiTi, "楷体", "STKaiti", "Kaiti SC", serif' },
+        { value: "fangsong", label: "仿宋", stack: 'FangSong, "仿宋", "STFangsong", serif' },
+        { value: "mono", label: "等宽", stack: "var(--mono)" },
+        { value: "arial", label: "Arial", stack: 'Arial, "Helvetica Neue", Helvetica, sans-serif' },
+        { value: "georgia", label: "Georgia", stack: 'Georgia, "Times New Roman", serif' },
+        { value: "times", label: "Times New Roman", stack: '"Times New Roman", Times, serif' }
+    ];
+    const EDITOR_FONT_KEY = "gitstatus_memo_editor_font";
+    // 正文字号：库自带 16px，档位从 12 到 32；手填允许 12-40，超出夹紧。
+    // custom 是手填出来的值不在档位里时下拉显示的那一项，不参与应用。
+    const EDITOR_FONT_SIZE_DEFAULT = 16;
+    const EDITOR_FONT_SIZE_MIN = 12;
+    const EDITOR_FONT_SIZE_MAX = 40;
+    const EDITOR_FONT_SIZE_PRESETS = [12, 14, 16, 18, 20, 22, 24, 26, 28, 32];
+    const EDITOR_FONT_SIZE_KEY = "gitstatus_memo_editor_font_size";
 
     const state = {
         user: null,
@@ -27,6 +56,12 @@
         page: 1,
         pageSize: PAGE_SIZE_DEFAULT,
         viewMode: "split",
+        layoutMode: "card",
+        editorFullscreen: false,
+        editorRestoreMode: "",
+        editorFont: "default",
+        editorFontSize: 0, // 0 表示不覆盖，用库自带的字号
+        createKind: "md",
         saveTimer: 0,
         saving: false,
         pendingSave: false,
@@ -76,6 +111,7 @@
         resultCount: document.getElementById("resultCount"),
         newMemoBtn: document.getElementById("newMemoBtn"),
         memoGrid: document.getElementById("memoGrid"),
+        layoutBtn: document.getElementById("memoLayoutBtn"),
         paginationBar: document.getElementById("paginationBar"),
         pageSizeSelect: document.getElementById("pageSizeSelect"),
         pagination: document.getElementById("pagination"),
@@ -101,7 +137,6 @@
         editorLayer: document.getElementById("memoEditorLayer"),
         editorDialog: document.getElementById("memoEditorDialog"),
         memoTitle: document.getElementById("memoTitle"),
-        memoFolderSelect: document.getElementById("memoFolderSelect"),
         memoSaveState: document.getElementById("memoSaveState"),
         memoImportBtn: document.getElementById("memoImportBtn"),
         memoExportBtn: document.getElementById("memoExportBtn"),
@@ -112,11 +147,33 @@
         closeMemoEditorBtn: document.getElementById("closeMemoEditorBtn"),
         memoMeta: document.getElementById("memoMeta"),
         memoMdContainer: document.getElementById("memoMdContainer"),
+        memoPdfViewer: document.getElementById("memoPdfViewer"),
+        memoPdfFrame: document.getElementById("memoPdfFrame"),
+        memoPdfHint: document.getElementById("memoPdfHint"),
+        memoPrevBtn: document.getElementById("memoPrevBtn"),
+        memoNextBtn: document.getElementById("memoNextBtn"),
+        memoFontSelect: document.getElementById("memoFontSelect"),
+        memoFontSizeSelect: document.getElementById("memoFontSizeSelect"),
+        memoFontSizeInput: document.getElementById("memoFontSizeInput"),
+        memoFullscreenBtn: document.getElementById("memoFullscreenBtn"),
+        memoFindBtn: document.getElementById("memoFindBtn"),
+        memoFindBar: document.getElementById("memoFindBar"),
+        memoFindInput: document.getElementById("memoFindInput"),
+        memoFindCount: document.getElementById("memoFindCount"),
+        memoFindCaseBtn: document.getElementById("memoFindCaseBtn"),
+        memoFindWordBtn: document.getElementById("memoFindWordBtn"),
+        memoFindRegexBtn: document.getElementById("memoFindRegexBtn"),
+        memoFindPrevBtn: document.getElementById("memoFindPrevBtn"),
+        memoFindNextBtn: document.getElementById("memoFindNextBtn"),
+        memoFindCloseBtn: document.getElementById("memoFindCloseBtn"),
         modeButtons: Array.from(document.querySelectorAll("[data-memo-mode]")),
         memoCreateModal: document.getElementById("memoCreateModal"),
         memoCreateForm: document.getElementById("memoCreateForm"),
         memoCreateTitle: document.getElementById("memoCreateTitle"),
         memoCreateFolder: document.getElementById("memoCreateFolder"),
+        memoCreatePdfField: document.getElementById("memoCreatePdfField"),
+        memoCreatePdfFile: document.getElementById("memoCreatePdfFile"),
+        memoCreateKindButtons: Array.from(document.querySelectorAll("[data-memo-create-kind]")),
         memoCreateError: document.getElementById("memoCreateError"),
         closeMemoCreateBtn: document.getElementById("closeMemoCreateBtn"),
         cancelMemoCreateBtn: document.getElementById("cancelMemoCreateBtn"),
@@ -312,6 +369,7 @@
     }
 
     function snippetOf(memo) {
+        if (isPdfMemo(memo)) return memo.fileName || "未命名 PDF";
         const plain = String(memo.content || "")
             .replace(/```[\s\S]*?```/g, " ")
             .replace(/!\[[^\]]*\]\([^)]*\)/g, " ")
@@ -326,6 +384,27 @@
         return String(memo?.content || "").replace(/\s/g, "").length;
     }
 
+    function isPdfMemo(memo) {
+        return memo?.kind === "pdf";
+    }
+
+    function formatBytes(bytes) {
+        const size = Number(bytes) || 0;
+        if (size < 1024) return `${size} B`;
+        if (size < 1024 * 1024) return `${Math.round(size / 1024)} KB`;
+        return `${(size / 1024 / 1024).toFixed(1)} MB`;
+    }
+
+    // 卡片与列表行右下角：Markdown 显示字数，PDF 显示文件大小
+    function memoSizeText(memo) {
+        return isPdfMemo(memo) ? formatBytes(memo.fileSize) : `${wordCountOf(memo)} 字`;
+    }
+
+    // PDF 角标只出现在标题前，卡片和列表行共用同一份标记
+    function memoKindTagHtml(memo) {
+        return isPdfMemo(memo) ? `<span class="memo-kind-tag" title="PDF 备忘录，只读预览">PDF</span>` : "";
+    }
+
     function folderOf(memo) {
         return String(memo.folder || "").trim();
     }
@@ -333,6 +412,8 @@
     // ---------- 分组层级 ----------
     const FOLDER_COLLAPSED_KEY = "gitstatus_memo_collapsed_folders";
     const SECTION_COLLAPSED_KEY = "gitstatus_memo_collapsed_sections";
+    // 中间面板的显示方式（卡片 / 列表），只记偏好不记数据
+    const LAYOUT_MODE_KEY = "gitstatus_memo_layout_mode";
 
     const SVG_FOLDER = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path></svg>`;
     const SVG_ALL = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="3"></rect><line x1="9" y1="10" x2="15" y2="10"></line><line x1="9" y1="14" x2="13" y2="14"></line></svg>`;
@@ -562,7 +643,8 @@
         <ul class="folder-tree-list">${roots.map((folder) => renderFolderNode(folder.name, map)).join("")}</ul>`;
     }
 
-    function renderFolderSelects() {
+    // 编辑弹窗里不再改分组，这里只渲染右侧筛选下拉
+    function renderFolderFilter() {
         const counts = directFolderCounts();
         const map = folderMap();
         const options = [...map.values()]
@@ -578,21 +660,9 @@
             ? filterValue
             : "";
         if (el.memoFolderFilter.value !== filterValue) state.activeFolder = el.memoFolderFilter.value || null;
-
-        const memo = activeMemo();
-        const editorNames = new Set(options.map((item) => item.name));
-        if (memo && folderOf(memo)) editorNames.add(folderOf(memo));
-        el.memoFolderSelect.innerHTML = [
-            `<option value="">未分组</option>`,
-            ...[...editorNames]
-                .map((name) => ({ name, label: folderPathLabel(name) }))
-                .sort((a, b) => a.label.localeCompare(b.label, "zh-CN"))
-                .map((item) => `<option value="${escapeHtml(item.name)}">${escapeHtml(item.label)}</option>`)
-        ].join("");
-        el.memoFolderSelect.value = memo ? folderOf(memo) : "";
     }
 
-    // ---------- 中间面板（复刻 todo：全部=分区；选中分组=单分区+分组卡片钻取） ----------
+    // ---------- 中间面板（卡片：复刻 todo，全部=分区、选中分组=单分区+分组卡片钻取；列表：平铺不分区） ----------
     function boardTitleText() {
         if (state.activeFolder === UNGROUPED) return "未分组";
         if (state.activeFolder) return folderPathLabel(state.activeFolder);
@@ -602,24 +672,90 @@
     function memoCardHtml(memo) {
         const folder = folderOf(memo);
         const folderLabel = folder ? folderPathLabel(folder) : "未分组";
+        // PDF 备忘录没有可编辑的正文，卡片上的铅笔按钮改成"查看"
+        const actionLabel = isPdfMemo(memo) ? "查看" : "编辑";
         return `<article class="memo-card" data-memo-id="${memo.id}" draggable="true" tabindex="0" role="button" aria-label="打开备忘录 ${escapeHtml(displayTitle(memo))}">
             <div class="memo-card-top">
                 <span class="memo-card-folder${folder ? "" : " is-empty"}" title="${escapeHtml(folderLabel)}">${escapeHtml(folderLabel)}</span>
                 <span class="memo-card-meta-right">
                     <span class="memo-card-time">${escapeHtml(formatListTime(memo.updatedAt))}</span>
                     <span class="memo-card-menu">
-                        <button class="icon-btn" type="button" data-card-action="edit" data-memo-id="${memo.id}" title="编辑" aria-label="编辑 ${escapeHtml(displayTitle(memo))}">${SVG_EDIT}</button>
+                        <button class="icon-btn" type="button" data-card-action="edit" data-memo-id="${memo.id}" title="${actionLabel}" aria-label="${actionLabel} ${escapeHtml(displayTitle(memo))}">${SVG_EDIT}</button>
                         <button class="icon-btn delete" type="button" data-card-action="delete" data-memo-id="${memo.id}" title="删除" aria-label="删除 ${escapeHtml(displayTitle(memo))}">${SVG_TRASH}</button>
                     </span>
                 </span>
             </div>
-            <h3>${escapeHtml(displayTitle(memo))}</h3>
+            <h3>${memoKindTagHtml(memo)}${escapeHtml(displayTitle(memo))}</h3>
             <p class="memo-card-snippet">${escapeHtml(snippetOf(memo))}</p>
             <div class="memo-card-foot">
-                <span>${wordCountOf(memo)} 字</span>
+                <span>${memoSizeText(memo)}</span>
                 <span>点击打开</span>
             </div>
         </article>`;
+    }
+
+    // 列表视图的一行：左边标题与摘要，右边分组、字数、时间与操作按钮
+    function memoRowHtml(memo) {
+        const folder = folderOf(memo);
+        const folderLabel = folder ? folderPathLabel(folder) : "未分组";
+        const title = escapeHtml(displayTitle(memo));
+        const actionLabel = isPdfMemo(memo) ? "查看" : "编辑";
+        return `<article class="memo-row" data-memo-id="${memo.id}" draggable="true" tabindex="0" role="button" aria-label="打开备忘录 ${title}">
+            <div class="memo-row-main">
+                <h3 class="memo-row-title">${memoKindTagHtml(memo)}${title}</h3>
+                <p class="memo-row-snippet">${escapeHtml(snippetOf(memo))}</p>
+            </div>
+            <span class="memo-row-folder${folder ? "" : " is-empty"}" title="${escapeHtml(folderLabel)}">${escapeHtml(folderLabel)}</span>
+            <span class="memo-row-words">${memoSizeText(memo)}</span>
+            <span class="memo-row-time">${escapeHtml(formatListTime(memo.updatedAt))}</span>
+            <span class="memo-row-menu">
+                <button class="icon-btn" type="button" data-card-action="edit" data-memo-id="${memo.id}" title="${actionLabel}" aria-label="${actionLabel} ${title}">${SVG_EDIT}</button>
+                <button class="icon-btn delete" type="button" data-card-action="delete" data-memo-id="${memo.id}" title="删除" aria-label="删除 ${title}">${SVG_TRASH}</button>
+            </span>
+        </article>`;
+    }
+
+    // 列表视图的取数：日期、时间、关键词与排序沿用卡片视图的口径，
+    // 差别只在于选中分组时把子分组的备忘录一起摊平进来，不再按分组分区
+    function listModeMemos() {
+        const alone = state.activeFolder === null || state.activeFolder === UNGROUPED;
+        const list = filteredMemos({ ignoreFolder: !alone });
+        if (alone) return list;
+        const names = new Set(folderSubtree(state.activeFolder));
+        return list.filter((memo) => names.has(folderOf(memo)));
+    }
+
+    // 切换按钮与列表样式都靠这一个类名驱动，渲染前统一同步一次
+    function syncLayoutUi() {
+        const isList = state.layoutMode === "list";
+        el.memoGrid.classList.toggle("is-list", isList);
+        if (!el.layoutBtn) return;
+        const label = isList ? "切换为卡片显示" : "切换为列表显示";
+        el.layoutBtn.classList.toggle("is-list", isList);
+        el.layoutBtn.setAttribute("aria-pressed", isList ? "true" : "false");
+        el.layoutBtn.title = label;
+        el.layoutBtn.setAttribute("aria-label", label);
+    }
+
+    function toggleLayoutMode() {
+        state.layoutMode = state.layoutMode === "list" ? "card" : "list";
+        state.page = 1;
+        try {
+            localStorage.setItem(LAYOUT_MODE_KEY, state.layoutMode);
+        } catch {
+            /* localStorage 不可用时只保留当前会话 */
+        }
+        renderBoard();
+    }
+
+    // 首屏先按已存偏好定好按钮样式，避免数据加载完成前图标跳一下
+    function restoreLayoutMode() {
+        try {
+            if (localStorage.getItem(LAYOUT_MODE_KEY) === "list") state.layoutMode = "list";
+        } catch {
+            /* localStorage 不可用时保持卡片视图 */
+        }
+        syncLayoutUi();
     }
 
     function filteredCounts(list) {
@@ -816,6 +952,22 @@
 
     function renderBoard() {
         el.boardTitle.textContent = boardTitleText();
+        syncLayoutUi();
+        if (state.layoutMode === "list") {
+            const list = listModeMemos();
+            el.resultCount.textContent = String(list.length);
+            // 页码可能因为筛选变严而超出总页数，切片前先收敛（renderPager 只做按钮）
+            const totalPages = Math.max(1, Math.ceil(list.length / state.pageSize));
+            if (state.page > totalPages) state.page = totalPages;
+            const start = (state.page - 1) * state.pageSize;
+            const pageList = list.slice(start, start + state.pageSize);
+            el.memoGrid.innerHTML = pageList.length ? pageList.map(memoRowHtml).join("") : `<div class="grid-empty">
+                <p>${list.length ? "没有符合筛选条件的备忘录" : "还没有备忘录"}</p>
+                <button class="btn btn-primary" type="button" data-new-memo>新建备忘录</button>
+            </div>`;
+            renderPager(list);
+            return;
+        }
         if (state.activeFolder === null) {
             const list = filteredMemos({ ignoreFolder: true });
             el.resultCount.textContent = String(list.length);
@@ -925,7 +1077,7 @@
 
     function renderAll() {
         renderFolders();
-        renderFolderSelects();
+        renderFolderFilter();
         renderBoard();
         renderCalendar();
         renderStats();
@@ -973,35 +1125,59 @@
             el.memoMeta.innerHTML = "";
             return;
         }
+        // PDF 没有字数可说，改成文件名与大小
+        const sizeItem = isPdfMemo(memo)
+            ? `<span>${escapeHtml(memo.fileName || "未命名 PDF")} · ${formatBytes(memo.fileSize)}</span>`
+            : `<span>${wordCountOf(memo)} 字</span>`;
         el.memoMeta.innerHTML = `
             <span>创建于 ${escapeHtml(memo.createdAt || "—")}</span>
             <span>更新于 ${escapeHtml(memo.updatedAt || "—")}</span>
-            <span>${wordCountOf(memo)} 字</span>
+            ${sizeItem}
         `;
     }
 
     // ---------- md-editor-v3 挂载（库自带分屏预览、工具栏与快捷键） ----------
+    // 库把预览 HTML 的生成挂在一份全局配置的 renderDelay 后面（默认 500ms），本意是给
+    // 连续打字防抖。但整篇换文档也走这条路，于是切到哪篇都要先把上一篇的正文在屏幕上
+    // 空挂半秒（实测 32 帧 / 510ms，与文档大小、编辑/分屏/预览都无关）。
+    // 这个值只能经库导出的 config() 改——它是模块级配置，传组件属性无效。
+    const PREVIEW_RENDER_DELAY = 500;
     const mdEditor = {
         app: null,
         content: null,
         instance: null,
         onChange: null,
+        themeBound: false,
+        lib: null,
         mountIfNeeded() {
             if (this.app) return true;
             const bundle = window.GitStatusMdEditor;
             const host = el.memoMdContainer;
             if (!bundle || !bundle.Vue || !bundle.MdEditorV3 || !host) return false;
             const { Vue, MdEditorV3 } = bundle;
+            this.lib = MdEditorV3;
             const content = Vue.ref("");
+            // 编辑器配色跟随全站主题：库的 .md-editor-dark 里已经带全套深色预览样式（github-theme 的
+            // --md-theme-* 变量）与深色代码高亮样式表，所以只需要把 theme 这一个 prop 翻成 dark，
+            // previewTheme / codeTheme 保持 github 即可整体变深，不必换主题名。
+            const editorTheme = Vue.ref(document.documentElement.dataset.theme === "dark" ? "dark" : "light");
+            if (!this.themeBound) {
+                this.themeBound = true;
+                window.addEventListener("gitstatus:themechange", (event) => {
+                    editorTheme.value = event.detail && event.detail.theme === "dark" ? "dark" : "light";
+                });
+            }
             const self = this;
             const setInstance = (instance) => {
                 self.instance = instance;
             };
+            // 0 是自定义工具栏（分割线）的插入位，1 是全屏；右侧留目录开关与全屏，
+            // 不放库自带的 preview 按钮——它只有两态，会和头部「编辑/分屏/预览」失同步
             const toolbars = [
                 "bold", "underline", "italic", "strikeThrough", "-",
                 "title", "sub", "sup", "quote", "unorderedList", "orderedList", "task", "-",
                 "codeRow", "code", "link", "image", "table", 0, "-",
-                "revoke", "next", "=", "preview", "catalog"
+                "revoke", "next", "=", 1, "-", "catalog"
             ];
             // 自定义「分割线」按钮（与之前工具栏保持一致）
             const hrToolbar = Vue.h(MdEditorV3.NormalToolbar, {
@@ -1011,6 +1187,27 @@
                     if (instance) instance.insert(() => ({ targetValue: "\n---\n" }));
                 }
             }, () => Vue.h("span", { style: "font-size:15px;line-height:1;display:inline-flex;align-items:center;transform:translateY(-1px);" }, "—"));
+            // 自定义「全屏」按钮：挂在右侧，预览态那排按钮被禁也轮不到它（同目录开关一样放行）
+            const fullscreenToolbar = Vue.h(MdEditorV3.NormalToolbar, {
+                title: "全屏 / 复原（Ctrl+Shift+F）",
+                onClick: () => toggleEditorFullscreen()
+            }, () => Vue.h("svg", {
+                class: "md-editor-icon",
+                width: 16,
+                height: 16,
+                viewBox: "0 0 24 24",
+                fill: "none",
+                stroke: "currentColor",
+                "stroke-width": 2,
+                "stroke-linecap": "round",
+                "stroke-linejoin": "round",
+                "aria-hidden": "true"
+            }, [
+                Vue.h("path", { d: "M4 9V4h5" }),
+                Vue.h("path", { d: "M20 9V4h-5" }),
+                Vue.h("path", { d: "M4 15v5h5" }),
+                Vue.h("path", { d: "M20 15v5h-5" })
+            ]));
             const app = Vue.createApp({
                 setup() {
                     return () => Vue.h(MdEditorV3.MdEditor, {
@@ -1021,12 +1218,12 @@
                             content.value = value;
                             if (self.onChange) self.onChange(value);
                         },
-                        theme: "light",
+                        theme: editorTheme.value,
                         previewTheme: "github",
                         codeTheme: "github",
                         language: "zh-CN",
                         toolbars,
-                        defToolbars: [hrToolbar],
+                        defToolbars: [hrToolbar, fullscreenToolbar],
                         onSave: () => void saveNow(),
                         onUploadImg: (files, callback) => {
                             Promise.all((files || []).map((file) => new Promise((resolve) => {
@@ -1051,6 +1248,8 @@
         applyViewMode(mode) {
             const view = ["edit", "split", "preview"].includes(mode) ? mode : "split";
             state.viewMode = view;
+            // 视图态挂到容器上，样式表据此把工具栏左侧的排版按钮置灰
+            el.memoMdContainer.dataset.viewMode = view;
             el.modeButtons.forEach((button) => {
                 button.classList.toggle("is-active", button.dataset.memoMode === view);
             });
@@ -1062,9 +1261,33 @@
             } catch {
                 /* 库未就绪时忽略，挂载完成后 openEditor 会再次应用 */
             }
+            // 预览态编辑区只是被压成 0 宽、实例还在，焦点留在里面就会"看不见光标"继续吃键盘
+            if (view === "preview") {
+                el.memoMdContainer.querySelectorAll(".cm-content").forEach((node) => node.blur());
+            }
+            // 查找的目标栏跟着视图模式换（源码 ↔ 预览文字），开着就得重算
+            if (docFind.open) scheduleFindRefresh(true);
         },
         setValue(value) {
             if (this.content) this.content.value = String(value ?? "");
+        },
+        // 预览防抖时长是模块级全局配置，只能通过库导出的 config() 深合并
+        setRenderDelay(delay) {
+            const config = this.lib?.config;
+            if (typeof config !== "function") return false;
+            config({ editorConfig: { renderDelay: delay } });
+            return true;
+        },
+        // 整篇换正文（打开某篇、导入文件）：这一次让预览立刻重算，别把上一篇继续留在屏幕上；
+        // 等这一轮调度跑完再恢复防抖，连续打字时不必每敲一个字重排整篇预览
+        replaceContent(value) {
+            if (!this.content) return;
+            if (!this.setRenderDelay(0)) {
+                this.setValue(value);
+                return;
+            }
+            this.setValue(value);
+            window.setTimeout(() => this.setRenderDelay(PREVIEW_RENDER_DELAY), 0);
         },
         getValue() {
             return this.content ? String(this.content.value ?? "") : "";
@@ -1081,34 +1304,698 @@
         state.activeId = memo.id;
         state.dirty = false;
         el.memoTitle.value = memo.title || "";
-        if (!mdEditor.mountIfNeeded()) {
-            showToast("Markdown 编辑器资源加载失败", "error");
-            return;
-        }
-        mdEditor.setValue(memo.content || "");
-        renderFolderSelects();
         updateEditorMeta();
         setSaveState("saved", memo);
+        // 从面板重新打开时回到窗口态；在编辑器里翻上下篇保持当前全屏态
+        if (!el.editorLayer.classList.contains("is-open")) {
+            state.editorFullscreen = false;
+            state.editorRestoreMode = "";
+            el.editorLayer.classList.remove("is-fullscreen");
+        }
+        // PDF 备忘录走只读查看器：不挂载编辑器，也不套用视图模式与正文字体字号
+        const isPdf = isPdfMemo(memo);
+        el.editorDialog.classList.toggle("is-pdf", isPdf);
+        // 大文档先让正文退出排版，弹窗外壳与头部这一帧就能出现，
+        // 免得几万节点的排版把整扇弹窗按在后面，看着像点了没反应
+        const deferBody = !isPdf && (memo.content || "").length > DEFER_LAYOUT_BYTES;
+        el.memoMdContainer.classList.toggle("is-deferred", deferBody);
+        if (isPdf) {
+            void showPdfViewer(memo);
+        } else {
+            if (!mdEditor.mountIfNeeded()) {
+                showToast("Markdown 编辑器资源加载失败", "error");
+                return;
+            }
+            mdEditor.replaceContent(memo.content || "");
+            applyEditorFont();
+            applyEditorFontSize();
+            // 视图模式要在正文放开排版之前定下来：先按上一个模式排一遍再切过去，
+            // 几万节点的预览就白排了两次
+            mdEditor.applyViewMode(viewMode);
+        }
+        // 换了一篇：PDF 没有可搜的正文就关掉查找条，Markdown 则让命中跟着新正文重算
+        if (isPdf) closeFind();
+        else scheduleFindRefresh(true);
+        syncEditorChrome();
+        updateEditorNavState();
         el.editorLayer.classList.add("is-open");
         el.editorLayer.setAttribute("aria-hidden", "false");
         document.body.style.overflow = "hidden";
-        // 等组件完成本次渲染后再套用视图模式
+        if (isPdf) return;
+        // 首次挂载那一下实例可能还没就绪，这里补一次；模式没变时这次调用不会触发重排
         window.setTimeout(() => mdEditor.applyViewMode(viewMode), 30);
+        if (!deferBody) return;
+        window.requestAnimationFrame(() => {
+            el.memoMdContainer.classList.remove("is-deferred");
+        });
     }
 
     async function closeEditor() {
         const memo = activeMemo();
-        if (memo) memo.content = mdEditor.getValue();
-        await flushPendingSave();
+        // PDF 备忘录没有正文，别让编辑器的空内容回写
+        if (memo && !isPdfMemo(memo)) memo.content = mdEditor.getValue();
+        closeFind();
         el.memoShortcutsPanel.classList.add("hidden");
         el.memoShortcutsPanel.setAttribute("aria-hidden", "true");
         el.editorLayer.classList.remove("is-open");
         el.editorLayer.setAttribute("aria-hidden", "true");
+        el.memoMdContainer.classList.remove("is-deferred");
         document.body.style.overflow = "";
+        // 弹窗先收起来，再等在途的保存落盘：一次网络往返不该挡在关闭前面。
+        // 这里不能先把 activeId 清掉，saveNow 还要靠它取到这篇备忘录。
+        await flushPendingSave();
         state.activeId = null;
         state.dirty = false;
-        renderFolderSelects();
         renderAll();
+    }
+
+    // ---------- PDF 备忘录的只读查看器 ----------
+
+    // 只留最近打开的那一篇：blob 可能几十 MB，换篇就释放上一次的。
+    // 读取接口带 private, max-age=3600，翻回来会命中浏览器缓存，不必回源
+    const pdfCache = { id: 0, url: "", task: null };
+
+    function releasePdfCache() {
+        if (pdfCache.url) URL.revokeObjectURL(pdfCache.url);
+        pdfCache.id = 0;
+        pdfCache.url = "";
+        pdfCache.task = null;
+    }
+
+    // iframe 没法带 Authorization，所以沿用待办附件的做法：带 Token 取回字节再转 objectURL。
+    // 后端本来就回 Content-Type: application/pdf，直接复用这份 blob，
+    // 几百 MB 的书不再额外拷一倍内存（只有类型对不上时才兜底重包一层）
+    async function fetchPdfBlobUrl(memo) {
+        const response = await Auth.apiFetch(`/memos/files/${memo.id}`);
+        if (!response.ok) throw new Error("PDF 读取失败");
+        const blob = await response.blob();
+        return URL.createObjectURL(blob.type === "application/pdf" ? blob : new Blob([blob], { type: "application/pdf" }));
+    }
+
+    // 取回并缓存这篇的 objectURL；等字节的期间翻去了别篇，这份就没人要了，就地收回
+    async function loadPdfBlobUrl(memo) {
+        if (pdfCache.id === memo.id && pdfCache.url) return pdfCache.url;
+        if (pdfCache.id === memo.id && pdfCache.task) return pdfCache.task;
+        releasePdfCache();
+        pdfCache.id = memo.id;
+        const task = fetchPdfBlobUrl(memo);
+        pdfCache.task = task;
+        let url;
+        try {
+            url = await task;
+        } catch (error) {
+            if (pdfCache.task === task) pdfCache.task = null;
+            throw error;
+        }
+        if (pdfCache.task !== task) {
+            URL.revokeObjectURL(url);
+            return "";
+        }
+        pdfCache.task = null;
+        pdfCache.url = url;
+        return url;
+    }
+
+    async function showPdfViewer(memo) {
+        el.memoPdfFrame.src = "about:blank";
+        if (!memo.fileUrl) {
+            el.memoPdfHint.textContent = "这篇备忘录没有可显示的 PDF 文件";
+            return;
+        }
+        el.memoPdfHint.textContent = "正在载入 PDF…";
+        try {
+            const url = await loadPdfBlobUrl(memo);
+            // 取回字节期间可能已经翻到别篇或关掉了弹窗，别让过期结果盖上去
+            if (!url) return;
+            if (state.activeId !== memo.id || !el.editorLayer.classList.contains("is-open")) return;
+            el.memoPdfFrame.src = url;
+            el.memoPdfHint.textContent = "";
+        } catch (error) {
+            if (handleAuthError(error)) return;
+            if (state.activeId !== memo.id) return;
+            el.memoPdfHint.textContent = error.message || "PDF 载入失败";
+        }
+    }
+
+    // ---------- 编辑器内的上下篇、全屏与正文字体字号 ----------
+
+    // 上下篇的顺序：当前筛选与排序下的全量备忘录（不分组），
+    // 这样无论从分区、列表还是左侧分组树打开，都能在同一个序列里前后翻
+    function editorNavList() {
+        return filteredMemos({ ignoreFolder: true });
+    }
+
+    function updateEditorNavState() {
+        const list = editorNavList();
+        const index = list.findIndex((item) => item.id === state.activeId);
+        el.memoPrevBtn.disabled = index <= 0;
+        el.memoNextBtn.disabled = index < 0 || index >= list.length - 1;
+    }
+
+    // 翻上下篇：先把当前这篇的改动落盘，再按当前视图模式打开相邻那篇
+    async function stepEditorMemo(delta) {
+        if (!el.editorLayer.classList.contains("is-open")) return;
+        const list = editorNavList();
+        const index = list.findIndex((item) => item.id === state.activeId);
+        const target = index < 0 ? null : list[index + delta];
+        if (!target) return;
+        const current = activeMemo();
+        if (current && !isPdfMemo(current)) current.content = mdEditor.getValue();
+        await flushPendingSave();
+        openEditor(target.id, state.viewMode);
+    }
+
+    function syncEditorChrome() {
+        const full = state.editorFullscreen;
+        // 按钮里是 svg 图标，只能改提示与状态类，不能写 textContent
+        el.memoFullscreenBtn.title = full ? "退出全屏（Ctrl+Shift+F）" : "全屏预览（Ctrl+Shift+F）";
+        el.memoFullscreenBtn.setAttribute("aria-label", full ? "退出全屏" : "全屏");
+        el.memoFullscreenBtn.classList.toggle("is-active", full);
+    }
+
+    function toggleEditorFullscreen() {
+        if (!el.editorLayer.classList.contains("is-open")) return;
+        // PDF 查看器没有三视图，全屏只是把弹窗铺满，进出都不碰编辑器模式
+        const isPdf = isPdfMemo(activeMemo());
+        if (state.editorFullscreen) {
+            const restore = state.editorRestoreMode || "split";
+            state.editorFullscreen = false;
+            state.editorRestoreMode = "";
+            el.editorLayer.classList.remove("is-fullscreen");
+            syncEditorChrome();
+            if (!isPdf) mdEditor.applyViewMode(restore);
+            return;
+        }
+        // 进全屏固定切到预览，退出时原样回到进来前那个模式
+        state.editorRestoreMode = isPdf ? "" : state.viewMode;
+        state.editorFullscreen = true;
+        el.editorLayer.classList.add("is-fullscreen");
+        syncEditorChrome();
+        if (!isPdf) mdEditor.applyViewMode("preview");
+    }
+
+    function editorFontDef(value) {
+        return EDITOR_FONTS.find((item) => item.value === value) || EDITOR_FONTS[0];
+    }
+
+    // 下拉选项由 EDITOR_FONTS 生成，标签与字族只维护一处；每个选项按自己的字族渲染，
+    // 展开列表时就能直接看出差别（不渲染 option 字体的浏览器只退回默认显示）
+    function renderEditorFontOptions() {
+        el.memoFontSelect.replaceChildren(...EDITOR_FONTS.map((font) => {
+            const option = new Option(font.label, font.value);
+            if (font.stack) option.style.fontFamily = font.stack;
+            return option;
+        }));
+    }
+
+    // 字族写进弹窗根节点，编辑区、预览区和下拉框自身都能取到；
+    // 选「系统默认」时摘掉 data-memo-font，样式表里的覆盖规则整体失效
+    function applyEditorFont() {
+        const font = editorFontDef(state.editorFont);
+        if (font.stack) {
+            el.editorDialog.dataset.memoFont = font.value;
+            el.editorDialog.style.setProperty("--memo-editor-font", font.stack);
+        } else {
+            delete el.editorDialog.dataset.memoFont;
+            el.editorDialog.style.removeProperty("--memo-editor-font");
+        }
+        el.memoFontSelect.value = font.value;
+    }
+
+    function setEditorFont(value) {
+        if (value === state.editorFont || !EDITOR_FONTS.some((item) => item.value === value)) return;
+        state.editorFont = value;
+        applyEditorFont();
+        try {
+            localStorage.setItem(EDITOR_FONT_KEY, value);
+        } catch {
+            /* localStorage 不可用时只保留当前会话 */
+        }
+    }
+
+    function restoreEditorFont() {
+        try {
+            const saved = localStorage.getItem(EDITOR_FONT_KEY);
+            if (EDITOR_FONTS.some((item) => item.value === saved)) state.editorFont = saved;
+        } catch {
+            /* localStorage 不可用时用系统默认 */
+        }
+        applyEditorFont();
+    }
+
+    // 字号下拉：默认档 + 预设档位 + 一个只用于显示的「自定义」项
+    function renderEditorFontSizeOptions() {
+        el.memoFontSizeSelect.replaceChildren(
+            new Option("默认", "default"),
+            ...EDITOR_FONT_SIZE_PRESETS.map((size) => new Option(`${size}`, String(size))),
+            new Option("自定义", "custom")
+        );
+    }
+
+    // 空值表示「不覆盖」，其余数字一律夹到 12-40；填了非数字当作不覆盖
+    function clampEditorFontSize(value) {
+        if (value === "" || value === null || value === undefined) return 0;
+        const size = Math.round(Number(value));
+        if (!Number.isFinite(size)) return 0;
+        return Math.min(EDITOR_FONT_SIZE_MAX, Math.max(EDITOR_FONT_SIZE_MIN, size));
+    }
+
+    // 字号同样写在弹窗根节点：0（默认）时摘掉 data-memo-font-size，
+    // 样式表里那一组覆盖规则整体失效，正文回到库自带字号。
+    // keepInput 用于敲键过程中：只让样式生效，不回写输入框，否则打到一半被夹紧值盖掉
+    function applyEditorFontSize(keepInput = false) {
+        const size = state.editorFontSize;
+        if (size) {
+            el.editorDialog.dataset.memoFontSize = String(size);
+            el.editorDialog.style.setProperty("--memo-editor-font-size", `${size}px`);
+        } else {
+            delete el.editorDialog.dataset.memoFontSize;
+            el.editorDialog.style.removeProperty("--memo-editor-font-size");
+        }
+        const shown = size || EDITOR_FONT_SIZE_DEFAULT;
+        if (!keepInput) el.memoFontSizeInput.value = String(shown);
+        el.memoFontSizeSelect.value = size && EDITOR_FONT_SIZE_PRESETS.includes(size) ? String(size) : size ? "custom" : "default";
+    }
+
+    function setEditorFontSize(value, keepInput = false) {
+        if (value === "custom") return; // 「自定义」只是手填之后的显示位，不参与应用
+        const size = value === "default" ? 0 : clampEditorFontSize(value);
+        if (size === state.editorFontSize) {
+            applyEditorFontSize(keepInput); // 越界被夹紧时，把输入框拉回真正生效的值
+            return;
+        }
+        state.editorFontSize = size;
+        applyEditorFontSize(keepInput);
+        try {
+            localStorage.setItem(EDITOR_FONT_SIZE_KEY, size ? String(size) : "");
+        } catch {
+            /* localStorage 不可用时只保留当前会话 */
+        }
+    }
+
+    function restoreEditorFontSize() {
+        try {
+            const saved = clampEditorFontSize(localStorage.getItem(EDITOR_FONT_SIZE_KEY));
+            if (saved) state.editorFontSize = saved;
+        } catch {
+            /* localStorage 不可用时用库默认字号 */
+        }
+        applyEditorFontSize();
+    }
+
+    // ---------- 文档内查找（Ctrl+F，照 VSCode 的查找框） ----------
+
+    // 查找有两个目标。编辑与分屏态查的是正文源码：CodeMirror 只把可见行渲染成 DOM，
+    // 所以命中与计数一律按整篇源码算，高亮只落在已经渲染出来的那些行上（库自带搜索也是这样）。
+    // 纯预览态对不上源码 —— 渲染会吃掉标记符，"## 标题"在预览里只剩"标题" ——
+    // 于是改成直接扫预览的文字节点，计数与跳转都以看到的文字为准。
+    const docFind = {
+        open: false,
+        query: "",
+        caseSensitive: false,
+        wholeWord: false,
+        regexp: false,
+        items: [], // {start, end}：editor 目标是源码偏移，preview 目标是摊平后的文字偏移
+        index: -1,
+        invalid: false,
+        flat: null, // preview 目标的摊平结果 {text, segs}
+        raf: 0,
+        timer: 0,
+    };
+    const FIND_MAX_MATCHES = 2000; // 命中上限：整篇计数够用即可，不让一次敲键扫到脱手
+    const FIND_MAX_PAINT = 800; // 一次最多铺多少个 Range，虚拟化后实际远小于这个数
+    const FIND_GROUP = "memo-find";
+    const FIND_GROUP_ACTIVE = "memo-find-active";
+
+    // 高亮走 CSS Highlight API：只叠一层绘制，不改正文 DOM，编辑器重渲染与虚拟滚动都不受影响
+    function findPaintReady() {
+        return typeof Highlight === "function" && !!(window.CSS && window.CSS.highlights);
+    }
+
+    // 库把 CodeMirror 实例通过 getEditorView() 暴露出来了，拿不到就退回按 DOM 找
+    function editorView() {
+        const instance = mdEditor.instance;
+        if (!instance || typeof instance.getEditorView !== "function") return null;
+        try {
+            return instance.getEditorView() || null;
+        } catch {
+            return null;
+        }
+    }
+
+    // 计数与跳转都以 CodeMirror 自己的文档为准，避免和 Vue 那侧的值差一拍
+    function editorText() {
+        const view = editorView();
+        if (view) {
+            try {
+                return String(view.state.doc.toString());
+            } catch {
+                /* 正文刚被替换，取不到就退回组件里的值 */
+            }
+        }
+        return mdEditor.getValue();
+    }
+
+    function findTarget() {
+        if (state.viewMode === "preview" || !editorView()) return "preview";
+        return "editor";
+    }
+
+    // 三个开关合成一个正则。非正则模式先转义字面量；全词用 Unicode 单词边界包住，
+    // 中日韩也算词字符，所以开着全词搜"文件"不会命中"文件系统"，与 VSCode 一致
+    function findMatcher() {
+        if (!docFind.query) return null;
+        let source = docFind.query;
+        if (!docFind.regexp) {
+            source = docFind.query.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+            if (docFind.wholeWord) source = `(?<![\\p{L}\\p{N}_])${source}(?![\\p{L}\\p{N}_])`;
+        }
+        try {
+            return { re: new RegExp(source, "gu" + (docFind.caseSensitive ? "" : "i")) };
+        } catch {
+            return { error: true };
+        }
+    }
+
+    function findOffsets(text, re) {
+        const items = [];
+        if (!re || !text) return items;
+        re.lastIndex = 0;
+        let match;
+        while ((match = re.exec(text)) !== null) {
+            const length = match[0].length;
+            if (!length) {
+                re.lastIndex += 1; // 空匹配（比如 a*）会原地打转，手动让开一格
+                continue;
+            }
+            items.push({ start: match.index, end: match.index + length });
+            if (items.length >= FIND_MAX_MATCHES) break;
+        }
+        return items;
+    }
+
+    // 把一棵子树的可见文字摊平成一条字符串，同时记住每段落在哪个节点的哪个区间，
+    // 按字符串找到的偏移就能还原成跨节点的 Range
+    function flattenText(root) {
+        const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+        const segs = [];
+        let text = "";
+        let node;
+        while ((node = walker.nextNode())) {
+            const value = node.nodeValue;
+            if (!value) continue;
+            segs.push({ node, start: text.length, end: text.length + value.length });
+            text += value;
+        }
+        return { text, segs };
+    }
+
+    function textRange(flat, start, end) {
+        let from = null;
+        let to = null;
+        for (const seg of flat.segs) {
+            if (!from && start >= seg.start && start < seg.end) from = seg;
+            if (end > seg.start && end <= seg.end) to = seg;
+        }
+        if (!from || !to) return null;
+        try {
+            const range = document.createRange();
+            range.setStart(from.node, start - from.start);
+            range.setEnd(to.node, end - to.start);
+            return range;
+        } catch {
+            return null;
+        }
+    }
+
+    function findRoots() {
+        const box = el.memoMdContainer;
+        return {
+            editor: box.querySelector(".cm-content"),
+            preview: box.querySelector(".md-editor-preview")
+        };
+    }
+
+    // 只负责"画"：扫当前渲染出来的文字，与计数各算各的
+    function scanDomRanges(root, re) {
+        if (!root) return [];
+        const flat = flattenText(root);
+        const ranges = [];
+        for (const item of findOffsets(flat.text, re)) {
+            const range = textRange(flat, item.start, item.end);
+            if (range) ranges.push(range);
+            if (ranges.length >= FIND_MAX_PAINT) break;
+        }
+        return ranges;
+    }
+
+    function clearFindPaint() {
+        if (!findPaintReady()) return;
+        window.CSS.highlights.delete(FIND_GROUP);
+        window.CSS.highlights.delete(FIND_GROUP_ACTIVE);
+    }
+
+    function setFindPaint(ranges, activeRange) {
+        if (!findPaintReady()) return;
+        const all = new Highlight();
+        for (const range of ranges) all.add(range);
+        window.CSS.highlights.set(FIND_GROUP, all);
+        if (activeRange) {
+            window.CSS.highlights.set(FIND_GROUP_ACTIVE, new Highlight(activeRange));
+        } else {
+            window.CSS.highlights.delete(FIND_GROUP_ACTIVE);
+        }
+    }
+
+    function paintFind() {
+        const matcher = docFind.open ? findMatcher() : null;
+        if (!matcher || matcher.error || !docFind.items.length) {
+            clearFindPaint();
+            return;
+        }
+        const roots = findRoots();
+        if (findTarget() === "preview") {
+            // 命中表是编辑器态算出来的源码偏移，对不上预览 DOM，等下一次重建再说
+            if (!docFind.flat) {
+                clearFindPaint();
+                return;
+            }
+            const ranges = [];
+            let active = null;
+            docFind.items.forEach((item, position) => {
+                const range = textRange(docFind.flat, item.start, item.end);
+                if (!range) return;
+                if (position === docFind.index) active = range;
+                if (ranges.length < FIND_MAX_PAINT) ranges.push(range);
+            });
+            setFindPaint(ranges, active);
+            return;
+        }
+        // 编辑与分屏：当前项由 CodeMirror 的原生选区来强调，这里只铺其余命中
+        const ranges = scanDomRanges(roots.editor, matcher.re);
+        if (state.viewMode === "split") ranges.push(...scanDomRanges(roots.preview, matcher.re));
+        setFindPaint(ranges, null);
+    }
+
+    function updateFindStatus() {
+        el.memoFindBar.classList.toggle("is-invalid", docFind.invalid);
+        el.memoFindCount.classList.toggle(
+            "is-none",
+            !docFind.invalid && !!docFind.query && !docFind.items.length
+        );
+        [
+            [el.memoFindCaseBtn, docFind.caseSensitive],
+            [el.memoFindWordBtn, docFind.wholeWord],
+            [el.memoFindRegexBtn, docFind.regexp]
+        ].forEach(([button, on]) => {
+            button.classList.toggle("is-on", on);
+            button.setAttribute("aria-pressed", on ? "true" : "false");
+        });
+        if (docFind.invalid) {
+            el.memoFindCount.textContent = "正则无效";
+            return;
+        }
+        if (!docFind.query) {
+            el.memoFindCount.textContent = "";
+            return;
+        }
+        if (!docFind.items.length) {
+            el.memoFindCount.textContent = "无结果";
+            return;
+        }
+        // 还没落到具体某一处（刚打开、刚换词）就只报总数，别写成 0 / N
+        el.memoFindCount.textContent = docFind.index < 0
+            ? `${docFind.items.length} 项`
+            : `${docFind.index + 1} / ${docFind.items.length}`;
+    }
+
+    function rebuildFind() {
+        const matcher = findMatcher();
+        docFind.invalid = !!matcher && matcher.error === true;
+        docFind.flat = null;
+        docFind.items = [];
+        if (!matcher || matcher.error) return;
+        if (findTarget() === "editor") {
+            docFind.items = findOffsets(editorText(), matcher.re);
+            return;
+        }
+        const root = findRoots().preview;
+        if (!root) return;
+        docFind.flat = flattenText(root);
+        docFind.items = findOffsets(docFind.flat.text, matcher.re);
+    }
+
+    // jump：换了关键词、换了匹配方式、换了目标栏都从第一处重新开始；
+    // 否则只把越界的当前项夹回来，滚动重画不该跳走光标
+    function refreshFind(jump) {
+        rebuildFind();
+        const total = docFind.items.length;
+        if (jump) docFind.index = total ? 0 : -1;
+        else if (docFind.index >= total) docFind.index = total - 1;
+        if (jump && total) {
+            jumpFind(docFind.index);
+            return;
+        }
+        paintFind();
+        updateFindStatus();
+    }
+
+    function jumpFind(index) {
+        const total = docFind.items.length;
+        if (!total) return;
+        docFind.index = ((index % total) + total) % total;
+        const item = docFind.items[docFind.index];
+        if (findTarget() === "editor") {
+            const view = editorView();
+            // 选中与滚动都交给 CodeMirror：跨行、折叠、虚拟化归它管，偏移越界就这一次不跳
+            if (view) {
+                try {
+                    view.dispatch({ selection: { anchor: item.start, head: item.end }, scrollIntoView: true });
+                } catch {
+                    /* 忽略：正文刚被改过，偏移可能已经越界 */
+                }
+            }
+        } else if (docFind.flat) {
+            const range = textRange(docFind.flat, item.start, item.end);
+            if (range) {
+                // 没有 Highlight API 的浏览器退一步，用原生选区充当当前项的强调
+                if (!findPaintReady()) {
+                    const selection = window.getSelection();
+                    if (selection) {
+                        selection.removeAllRanges();
+                        selection.addRange(range);
+                    }
+                }
+                const target = range.startContainer.parentElement;
+                if (target) target.scrollIntoView({ block: "center" });
+            }
+        }
+        paintFind();
+        updateFindStatus();
+    }
+
+    function stepFind(delta) {
+        if (!docFind.items.length) {
+            refreshFind(true);
+            return;
+        }
+        const total = docFind.items.length;
+        jumpFind(docFind.index < 0 ? (delta > 0 ? 0 : total - 1) : docFind.index + delta);
+    }
+
+    // 查找条要压在正文上方那排工具栏之下。工具栏多高由库决定、还跟着字号变，
+    // 所以每次打开现场量一次，量不到就贴着正文顶部
+    function syncFindOffset() {
+        const box = el.memoMdContainer.getBoundingClientRect();
+        const toolbar = el.memoMdContainer.querySelector(".md-editor-toolbar-wrapper")
+            || el.memoMdContainer.querySelector(".md-editor-toolbar");
+        const top = toolbar ? Math.round(toolbar.getBoundingClientRect().bottom - box.top) + 8 : 10;
+        el.memoFindBar.style.setProperty("--memo-find-top", `${top}px`);
+    }
+
+    function openFind() {
+        if (!el.editorLayer.classList.contains("is-open") || isPdfMemo(activeMemo())) return;
+        docFind.open = true;
+        syncFindOffset();
+        el.memoFindBar.classList.add("is-open");
+        el.memoFindInput.focus();
+        // 上次的词整段选中，再按一次 Ctrl+F 直接打字就能换词，与 VSCode 一样
+        el.memoFindInput.select();
+        refreshFind(!!docFind.query);
+    }
+
+    function closeFind() {
+        docFind.open = false;
+        window.clearTimeout(docFind.timer);
+        docFind.timer = 0;
+        el.memoFindBar.classList.remove("is-open");
+        clearFindPaint();
+        const selection = window.getSelection();
+        // 预览态在正文里留下的选区收掉，免得关掉查找还挂着一段高亮
+        if (selection && el.memoMdContainer.contains(selection.anchorNode)) selection.removeAllRanges();
+        updateFindStatus();
+    }
+
+    function toggleFindFlag(key) {
+        docFind[key] = !docFind[key];
+        refreshFind(true);
+    }
+
+    // 正文改动、换篇、切视图都会让命中与 DOM 一起变，节流一次再重算
+    function scheduleFindRefresh(jump) {
+        if (!docFind.open) return;
+        window.clearTimeout(docFind.timer);
+        docFind.timer = window.setTimeout(() => {
+            docFind.timer = 0;
+            refreshFind(jump);
+        }, 180);
+    }
+
+    // 编辑器只渲染可见行，滚动后要跟着重画；预览态整篇都在 DOM 里，滚动不影响命中
+    function scheduleFindPaint() {
+        if (!docFind.open || docFind.raf) return;
+        docFind.raf = window.requestAnimationFrame(() => {
+            docFind.raf = 0;
+            if (docFind.open && findTarget() === "editor") paintFind();
+        });
+    }
+
+    function bindFindEvents() {
+        el.memoFindBtn.addEventListener("click", () => (docFind.open ? closeFind() : openFind()));
+        el.memoFindCloseBtn.addEventListener("click", closeFind);
+        el.memoFindPrevBtn.addEventListener("click", () => stepFind(-1));
+        el.memoFindNextBtn.addEventListener("click", () => stepFind(1));
+        el.memoFindCaseBtn.addEventListener("click", () => toggleFindFlag("caseSensitive"));
+        el.memoFindWordBtn.addEventListener("click", () => toggleFindFlag("wholeWord"));
+        el.memoFindRegexBtn.addEventListener("click", () => toggleFindFlag("regexp"));
+        el.memoFindInput.addEventListener("input", () => {
+            docFind.query = el.memoFindInput.value;
+            refreshFind(true);
+        });
+        el.memoFindInput.addEventListener("keydown", (event) => {
+            if (event.key === "Enter") {
+                event.preventDefault();
+                stepFind(event.shiftKey ? -1 : 1);
+                return;
+            }
+            if (event.key === "Escape") {
+                event.preventDefault();
+                event.stopPropagation();
+                closeFind();
+            }
+        });
+        // 滚动不冒泡，用捕获在容器上把两栏的滚动一起接住
+        el.memoMdContainer.addEventListener("scroll", () => scheduleFindPaint(), true);
+    }
+
+    // Alt + V：编辑 → 分屏 → 预览 轮换
+    function cycleViewMode() {
+        if (isPdfMemo(activeMemo())) return; // PDF 只读，没有可轮换的三视图
+        const order = ["edit", "split", "preview"];
+        const next = order[(order.indexOf(state.viewMode) + 1) % order.length];
+        mdEditor.applyViewMode(next);
+        // 全屏里手动换过模式，退出全屏就该停在这个模式，而不是回到进全屏之前
+        if (state.editorFullscreen) state.editorRestoreMode = next;
     }
 
     async function refreshFolders() {
@@ -1150,12 +2037,15 @@
             memo.folder = updated.folder ?? memo.folder;
             memo.updatedAt = updated.updatedAt || memo.updatedAt;
             memo.createdAt = updated.createdAt || memo.createdAt;
-            if (!titleFocused) el.memoTitle.value = memo.title;
-            updateEditorMeta();
-            setSaveState("saved", memo);
-            state.dirty = false;
-            await refreshFolders();
-            renderFolderSelects();
+            // 关闭时不再阻塞等待，这篇可能已经被切走了；只在它仍是当前篇时回写弹窗
+            if (state.activeId === memo.id) {
+                if (!titleFocused) el.memoTitle.value = memo.title;
+                updateEditorMeta();
+                setSaveState("saved", memo);
+                state.dirty = false;
+            }
+            // 分组列表只是侧栏的展示数据，不必让关闭时的等待多压一个来回
+            void refreshFolders();
         } catch (error) {
             if (!handleAuthError(error)) {
                 setSaveState("error");
@@ -1203,6 +2093,8 @@
         ].join("");
         el.memoCreateFolder.value = presetFolder && map.has(presetFolder) ? presetFolder : "";
         el.memoCreateTitle.value = "";
+        el.memoCreatePdfFile.value = "";
+        setCreateKind("md");
         el.memoCreateError.textContent = "";
         el.memoCreateError.classList.add("hidden");
         el.memoCreateModal.classList.add("is-open");
@@ -1215,8 +2107,65 @@
         el.memoCreateModal.setAttribute("aria-hidden", "true");
     }
 
+    // 新建弹窗的两种类型：Markdown 建空正文，PDF 走文件上传
+    function setCreateKind(kind) {
+        state.createKind = kind === "pdf" ? "pdf" : "md";
+        el.memoCreateKindButtons.forEach((button) => {
+            button.classList.toggle("is-active", button.dataset.memoCreateKind === state.createKind);
+        });
+        el.memoCreatePdfField.classList.toggle("hidden", state.createKind !== "pdf");
+        // PDF 允许不填标题（后端取文件名），去掉 required 让表单能提交到我们的校验里
+        el.memoCreateTitle.required = state.createKind !== "pdf";
+    }
+
+    async function submitPdfMemoCreate() {
+        const showError = (message) => {
+            el.memoCreateError.textContent = message;
+            el.memoCreateError.classList.remove("hidden");
+        };
+        const file = el.memoCreatePdfFile.files?.[0];
+        if (!file) {
+            showError("请选择 PDF 文件");
+            return;
+        }
+        if (file.type !== "application/pdf" && !/\.pdf$/i.test(file.name)) {
+            showError("只支持 PDF 文件");
+            return;
+        }
+        // 不设单文件大小上限：整本扫描版书籍动辄几百 MB，交给后端边收边写盘
+        const title = el.memoCreateTitle.value.trim();
+        const formData = new FormData();
+        formData.append("file", file);
+        if (title) formData.append("title", title);
+        formData.append("folder", el.memoCreateFolder.value || "");
+        el.memoCreateSubmitBtn.disabled = true;
+        const original = el.memoCreateSubmitBtn.textContent;
+        el.memoCreateSubmitBtn.textContent = "上传中…";
+        try {
+            const json = await api("/memos/files", { method: "POST", body: formData });
+            const memo = json.memo;
+            if (!memo) throw new Error("创建 PDF 备忘录失败");
+            state.memos.unshift(memo);
+            state.page = 1;
+            closeMemoCreateModal();
+            await refreshFolders();
+            renderAll();
+            openEditor(memo.id, "preview");
+            showToast("已添加 PDF 备忘录");
+        } catch (error) {
+            if (!handleAuthError(error)) showError(error.message || "上传 PDF 失败");
+        } finally {
+            el.memoCreateSubmitBtn.disabled = false;
+            el.memoCreateSubmitBtn.textContent = original;
+        }
+    }
+
     async function submitMemoCreate(event) {
         event.preventDefault();
+        if (state.createKind === "pdf") {
+            await submitPdfMemoCreate();
+            return;
+        }
         const title = el.memoCreateTitle.value.trim();
         if (!title) {
             el.memoCreateError.textContent = "请输入备忘录标题";
@@ -1267,9 +2216,13 @@
                 window.clearTimeout(state.saveTimer);
                 state.saveTimer = 0;
                 state.memos = state.memos.filter((item) => item.id !== memo.id);
+                // 删的正是当前缓存的那篇，objectURL 要立刻收回，否则几十 MB 的 blob 一直占着
+                if (pdfCache.id === memo.id) releasePdfCache();
                 if (state.activeId === memo.id) {
                     state.activeId = null;
                     state.dirty = false;
+                    el.memoPdfFrame.src = "about:blank";
+                    closeFind();
                     el.memoShortcutsPanel.classList.add("hidden");
                     el.editorLayer.classList.remove("is-open");
                     el.editorLayer.setAttribute("aria-hidden", "true");
@@ -1290,6 +2243,11 @@
     function exportMemo() {
         const memo = activeMemo();
         if (!memo) return;
+        // PDF 备忘录的「导出」= 下载原件
+        if (isPdfMemo(memo)) {
+            void downloadPdfMemo(memo);
+            return;
+        }
         const safeTitle = displayTitle(memo).replace(/[\\/:*?"<>|]/g, "_");
         const blob = new Blob([memo.content || ""], { type: "text/markdown;charset=utf-8" });
         const url = URL.createObjectURL(blob);
@@ -1300,6 +2258,25 @@
         link.click();
         link.remove();
         window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    }
+
+    // 下载 PDF：查看器已经取回过就直接复用那份 blob（它的 URL 还挂在 iframe 上，不能收回），
+    // 没取回过就单独拉一份，下完即弃
+    async function downloadPdfMemo(memo) {
+        const reuse = pdfCache.id === memo.id && pdfCache.url;
+        try {
+            const url = reuse ? pdfCache.url : await fetchPdfBlobUrl(memo);
+            const link = document.createElement("a");
+            link.href = url;
+            link.download = memo.fileName || `${displayTitle(memo)}.pdf`;
+            document.body.appendChild(link);
+            link.click();
+            link.remove();
+            if (!reuse) window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+        } catch (error) {
+            if (handleAuthError(error)) return;
+            showToast(error.message || "PDF 下载失败", "error");
+        }
     }
 
     // ---------- 分组弹窗 ----------
@@ -1632,7 +2609,15 @@
         return true;
     }
 
-    // ---------- 拖入 .md 文件直接导入 ----------
+    // ---------- 拖入 .md / .pdf 文件或整个文件夹直接导入 ----------
+    const MD_FILE_RE = /\.(md|markdown|txt)$/i;
+    const PDF_FILE_RE = /\.pdf$/i;
+    const IMPORT_MAX_FILES = 200;
+    const IMPORT_MAX_DEPTH = 8;
+    const IMPORT_MAX_FOLDERS = 60;
+    const IMPORT_MAX_FILE_SIZE = 1024 * 1024;   // 后端单篇上限 50 万字符，先在前端按 1 MB 拦掉
+    const IMPORT_SKIP_DIRS = new Set(["node_modules", "__pycache__", ".git", ".svn", ".vscode", ".idea"]);
+
     function isMarkdownFileDrag(event) {
         const types = event.dataTransfer?.types;
         return Boolean(types && Array.from(types).includes("Files"));
@@ -1683,38 +2668,341 @@
         return title.slice(0, 200) || "未命名备忘录";
     }
 
-    async function importMarkdownFiles(files, folder) {
-        const accepted = files.filter((file) => /\.(md|markdown|txt)$/i.test(file.name));
-        if (!accepted.length) {
-            showToast("只支持 .md / .markdown / .txt 文件", "warning");
-            return;
-        }
-        let imported = 0;
-        for (const file of accepted) {
+    // 拖入的是散文件时没有分组链，chain 为空数组；文件夹里的文件带上相对层级
+    function flatFileItems(files) {
+        return Array.from(files || []).map((file) => ({ file, chain: [] }));
+    }
+
+    // FileSystemEntry 与 handle 都必须在 drop 事件当次同步取出，异步之后再取就失效
+    function grabDroppedPayload(event) {
+        const files = Array.from(event.dataTransfer?.files || []);
+        const payload = [];
+        Array.from(event.dataTransfer?.items || []).forEach((item) => {
+            if (item.kind !== "file") return;
+            let entry = null;
             try {
-                const content = await readFileText(file);
-                const base = file.name.replace(/\.(md|markdown|txt)$/i, "");
-                const title = titleFromMarkdown(content, base);
-                const json = await api("/memos", {
-                    method: "POST",
-                    headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify({ title, content, folder })
-                });
-                if (json.memo) {
-                    state.memos.unshift(json.memo);
-                    imported += 1;
+                entry = typeof item.webkitGetAsEntry === "function" ? item.webkitGetAsEntry() : null;
+            } catch {
+                entry = null;
+            }
+            let handlePromise = null;
+            try {
+                handlePromise = typeof item.getAsFileSystemHandle === "function"
+                    ? Promise.resolve(item.getAsFileSystemHandle()).catch(() => null)
+                    : null;
+            } catch {
+                handlePromise = null;
+            }
+            if (entry || handlePromise) payload.push({ entry, handlePromise });
+        });
+        return { payload, files };
+    }
+
+    function entryToFile(entry) {
+        if (entry.file) return Promise.resolve(entry.file);
+        if (typeof entry.getFile !== "function") return Promise.reject(new Error("no getFile"));
+        return new Promise((resolve, reject) => {
+            entry.getFile((file) => resolve(file || null), (error) => reject(error || new Error("getFile 失败")));
+        });
+    }
+
+    // readEntries 每批最多给 100 项，要一直读到返回空数组才算读完
+    function readDirEntries(dirEntry) {
+        if (Array.isArray(dirEntry.entries)) return Promise.resolve(dirEntry.entries);
+        if (typeof dirEntry.createReader !== "function") return Promise.reject(new Error("no createReader"));
+        return new Promise((resolve, reject) => {
+            const reader = dirEntry.createReader();
+            const all = [];
+            const step = () => reader.readEntries(
+                (batch) => {
+                    if (!batch.length) {
+                        resolve(all);
+                        return;
+                    }
+                    all.push(...batch);
+                    step();
+                },
+                (error) => reject(error || new Error("读取文件夹失败"))
+            );
+            step();
+        });
+    }
+
+    function entryNode(entry) {
+        const isDir = entry.isDirectory === true || (!entry.isFile && typeof entry.createReader === "function");
+        return {
+            kind: isDir ? "dir" : "file",
+            name: String(entry.name || ""),
+            file: () => entryToFile(entry),
+            children: () => readDirEntries(entry).then((list) => list.map(entryNode))
+        };
+    }
+
+    function handleNode(handle) {
+        return {
+            kind: handle.kind === "directory" ? "dir" : "file",
+            name: String(handle.name || ""),
+            file: () => handle.getFile(),
+            children: async () => {
+                const list = [];
+                for await (const child of handle.values()) {
+                    list.push(handleNode(child));
                 }
-            } catch (error) {
-                if (!handleAuthError(error)) {
-                    showToast(`${file.name} 导入失败：${error.message}`, "error");
-                }
+                return list;
+            }
+        };
+    }
+
+    // 整棵树统一走一种 API：handle 的形状在每层都一致，entry 的子层常常缺方法，
+    // 所以有 handle 就一律用 handle，entry 只作兜底
+    async function nodeOf(item) {
+        let handle = null;
+        try {
+            handle = item.handlePromise ? await item.handlePromise : null;
+        } catch {
+            handle = null;
+        }
+        if (handle) return handleNode(handle);
+        return entryNode(item.entry || { name: "", isFile: true });
+    }
+
+    // 分组名会直接写进 memo_folders.name，先按后端规则收敛：去掉路径分隔符、压空格、限长度
+    function importableFolderName(raw) {
+        return String(raw || "")
+            .replace(/[\\/]/g, "-")
+            .replace(/[<>:"|?*]/g, "")
+            .replace(/[\u0000-\u001f]/g, "")
+            .replace(/\s+/g, " ")
+            .trim()
+            .slice(0, 60);
+    }
+
+    async function flattenNode(node, chain, budget, out) {
+        if (!node) return;
+        if (node.kind === "file") {
+            try {
+                const file = await node.file();
+                if (file) out.push({ file, chain });
+                return;
+            } catch {
+                budget.unreadable += 1;
+                return;
             }
         }
-        if (!imported) return;
+        const name = importableFolderName(node.name);
+        if (!name || IMPORT_SKIP_DIRS.has(name.toLowerCase())) return;
+        if (chain.length >= IMPORT_MAX_DEPTH || budget.folders >= IMPORT_MAX_FOLDERS) {
+            budget.skippedDirs += 1;
+            return;
+        }
+        let children = null;
+        try {
+            children = await node.children();
+        } catch {
+            children = null;
+        }
+        if (!children) {
+            // 子层读不出来要报出来，否则用户只看到「建了一级分组」，以为功能不支持嵌套
+            budget.unreadable += 1;
+            if (budget.unreadableNames.length < 4) budget.unreadableNames.push(name);
+            return;
+        }
+        budget.folders += 1;
+        for (const child of children) {
+            await flattenNode(child, [...chain, name], budget, out);
+        }
+    }
+
+    async function readDroppedItems(grabbed) {
+        if (!grabbed.payload.length) return { items: flatFileItems(grabbed.files), skippedDirs: 0, unreadable: 0, unreadableNames: [] };
+        const items = [];
+        const budget = { folders: 0, skippedDirs: 0, unreadable: 0, unreadableNames: [] };
+        for (const item of grabbed.payload) {
+            await flattenNode(await nodeOf(item), [], budget, items);
+        }
+        return { items, skippedDirs: budget.skippedDirs, unreadable: budget.unreadable, unreadableNames: budget.unreadableNames };
+    }
+
+    function folderIndexFromState() {
+        const index = new Map();
+        state.folders.forEach((folder) => index.set(folder.name, { name: folder.name, parent: folder.parent || "" }));
+        return index;
+    }
+
+    function syncFolderIndex(index) {
+        state.folders.forEach((folder) => {
+            if (!index.has(folder.name)) index.set(folder.name, { name: folder.name, parent: folder.parent || "" });
+        });
+    }
+
+    // 一次导入共用一份分组索引：同父同名直接复用，不同父自动加序号，避免撞 409
+    function createFolderImporter(rootFolder) {
+        const index = folderIndexFromState();
+        const cache = new Map();
+        const created = new Set();
+
+        async function ensure(parent, rawName) {
+            const base = importableFolderName(rawName) || "导入分组";
+            for (let seq = 0; seq <= 50; seq += 1) {
+                const name = seq ? `${base} (${seq + 1})` : base;
+                const hit = index.get(name);
+                if (hit) {
+                    if ((hit.parent || "") === (parent || "")) return name;
+                    continue;
+                }
+                try {
+                    const json = await api("/memos/folders", {
+                        method: "POST",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({ name, parent: parent || "" })
+                    });
+                    const folder = json.folder || { name, parent: parent || "" };
+                    index.set(folder.name, { name: folder.name, parent: folder.parent || parent || "" });
+                    created.add(folder.name);
+                    return folder.name;
+                } catch (error) {
+                    if (error.status !== 409) throw error;
+                    // 别人已经建了同名分组，同步一次列表再换名重试
+                    await refreshFolders();
+                    syncFolderIndex(index);
+                }
+            }
+            throw new Error(`分组「${base}」重名太多，请先整理分组`);
+        }
+
+        return {
+            createdCount: () => created.size,
+            async resolve(chain) {
+                if (!chain.length) return rootFolder;
+                const key = chain.join("\u0000");
+                if (cache.has(key)) return cache.get(key);
+                let parent = rootFolder || "";
+                for (const raw of chain) {
+                    parent = await ensure(parent, raw);
+                }
+                cache.set(key, parent);
+                return parent;
+            }
+        };
+    }
+
+    // 批量导入时用一条常驻提示显示进度，结束再换成结果
+    function startProgressToast(message) {
+        if (!el.toastContainer) return null;
+        const toast = document.createElement("div");
+        toast.className = "toast warning";
+        toast.innerHTML = `<span class="toast-icon">…</span><span>${escapeHtml(message)}</span>`;
+        el.toastContainer.appendChild(toast);
+        const text = toast.querySelector("span:last-child");
+        const close = (nextMessage, type) => {
+            toast.className = `toast ${type}`;
+            toast.innerHTML = `<span class="toast-icon">${type === "error" ? "!" : "✓"}</span><span>${escapeHtml(nextMessage)}</span>`;
+            window.setTimeout(() => {
+                toast.classList.add("is-leaving");
+                window.setTimeout(() => toast.remove(), 220);
+            }, 2600);
+        };
+        return {
+            update: (next) => {
+                if (text) text.textContent = next;
+            },
+            finish: (next, type = "success") => close(next, type)
+        };
+    }
+
+    // 拖进来的 Markdown：读正文，取首行标题建篇
+    async function createDroppedMarkdown(file, folder) {
+        const content = await readFileText(file);
+        const base = file.name.replace(MD_FILE_RE, "");
+        const title = titleFromMarkdown(content, base);
+        const json = await api("/memos", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ title, content, folder })
+        });
+        return json.memo || null;
+    }
+
+    // 拖进来的 PDF：与新建弹窗同一条上传口，标题留给后端按文件名生成
+    async function uploadDroppedPdf(file, folder) {
+        const formData = new FormData();
+        formData.append("file", file);
+        formData.append("folder", folder || "");
+        const json = await api("/memos/files", { method: "POST", body: formData });
+        return json.memo || null;
+    }
+
+    // 一次拖入可能混着 Markdown 和 PDF，两类各走各的接口，进度与汇总合并成一条
+    async function importDroppedItems(dropped, folder) {
+        const items = dropped.items;
+        const markdown = items.filter((item) => MD_FILE_RE.test(item.file.name));
+        const pdfs = items.filter((item) => PDF_FILE_RE.test(item.file.name));
+        if (!markdown.length && !pdfs.length) {
+            showToast(items.length ? "拖入的内容里没有 .md / .markdown / .txt / .pdf 文件" : "只支持 .md / .markdown / .txt / .pdf 文件", "warning");
+            return;
+        }
+        // 只有正文有 1 MB 上限（后端按 50 万字符换算来的），PDF 不设上限直接进批次
+        const accepted = [
+            ...markdown.filter((item) => item.file.size <= IMPORT_MAX_FILE_SIZE),
+            ...pdfs
+        ];
+        const oversized = markdown.length + pdfs.length - accepted.length;
+        if (!accepted.length) {
+            showToast("这些文件都超过大小上限，已跳过", "warning");
+            return;
+        }
+        const limited = accepted.slice(0, IMPORT_MAX_FILES);
+        // 批量多、或者单个就是几百 MB 的 PDF，都要有个还在干的信号，不然看着像卡死
+        const heavyBytes = limited.reduce((sum, item) => sum + (item.file?.size || 0), 0);
+        const progress = limited.length > 8 || heavyBytes > 8 * 1024 * 1024
+            ? startProgressToast(`正在导入 0 / ${limited.length} 篇…`)
+            : null;
+        const importer = createFolderImporter(folder);
+        let imported = 0;
+        let pdfImported = 0;
+        let failed = 0;
+        let stopped = false;
+        for (const item of limited) {
+            const isPdf = PDF_FILE_RE.test(item.file.name);
+            try {
+                const target = await importer.resolve(item.chain);
+                const memo = isPdf ? await uploadDroppedPdf(item.file, target) : await createDroppedMarkdown(item.file, target);
+                if (memo) {
+                    state.memos.unshift(memo);
+                    imported += 1;
+                    if (isPdf) pdfImported += 1;
+                }
+            } catch (error) {
+                if (handleAuthError(error)) {
+                    stopped = true;
+                    break;
+                }
+                failed += 1;
+                showToast(`${item.file.name} 导入失败：${error.message}`, "error");
+            }
+            progress?.update(`正在导入 ${imported + failed} / ${limited.length} 篇…`);
+        }
+        const created = importer.createdCount();
+        const unreadableNote = dropped.unreadable
+            ? `，${dropped.unreadable} 个子文件夹读不出内容${dropped.unreadableNames.length ? `（${dropped.unreadableNames.join("、")}）` : ""}`
+            : "";
+        const pdfNote = pdfImported ? `（含 ${pdfImported} 个 PDF）` : "";
+        const summary = `已导入 ${imported} 篇备忘录${pdfNote}${created ? `，新建 ${created} 个分组` : ""}${unreadableNote}${failed ? `，${failed} 篇失败` : ""}${folder ? `到「${folderPathLabel(folder)}」` : ""}`;
+        if (progress) progress.finish(summary, imported ? "success" : "error");
+        else showToast(summary, imported ? "success" : "error");
+        if (stopped) return;
+        if (oversized) {
+            showToast(`已跳过 ${oversized} 个超过大小上限的文件`, "warning");
+        }
+        if (limited.length < accepted.length) {
+            showToast(`一次最多导入 ${IMPORT_MAX_FILES} 篇，已跳过其余 ${accepted.length - limited.length} 个文件`, "warning");
+        }
         state.page = 1;
+        // 导入到的目标分组展开一下，否则新分组藏在收起的节点里看不见
+        if (folder) state.collapsedFolders.delete(folder);
+        persistCollapsedSet(FOLDER_COLLAPSED_KEY, state.collapsedFolders);
         await refreshFolders();
         renderAll();
-        showToast(`已导入 ${imported} 篇备忘录${folder ? `到「${folderPathLabel(folder)}」` : ""}`);
     }
 
     async function handleFileDrop(event) {
@@ -1724,9 +3012,25 @@
         clearDropHighlights();
         el.memoGrid.classList.remove("file-drag-over");
         const folder = fileDropFolderFor(event, container);
-        if (folder === null) return true;
-        const files = Array.from(event.dataTransfer?.files || []);
-        await importMarkdownFiles(files, folder);
+        if (folder === null) {
+            showToast("拖到分组那一行、看板分区或看板空白处再松手", "warning");
+            return true;
+        }
+        try {
+            const dropped = await readDroppedItems(grabDroppedPayload(event));
+            if (!dropped.items.length) {
+                showToast(dropped.unreadable
+                    ? `读不出子文件夹的内容（${dropped.unreadableNames.slice(0, 3).join("、") || "全部"}），请改用 Chrome / Edge 拖入，或把 .md 文件逐个拖进来`
+                    : "没有读到可导入的文件", "warning");
+                return true;
+            }
+            await importDroppedItems(dropped, folder);
+            if (dropped.skippedDirs) {
+                showToast(`已跳过 ${dropped.skippedDirs} 个层级过深或超出 ${IMPORT_MAX_FOLDERS} 个分组的文件夹`, "warning");
+            }
+        } catch (error) {
+            showToast(`读取拖入内容失败：${error.message}`, "error");
+        }
         return true;
     }
 
@@ -1762,6 +3066,8 @@
 
     // ---------- 导入 / 快捷键面板 ----------
     function importMemo() {
+        // PDF 备忘录没有正文可以覆盖
+        if (isPdfMemo(activeMemo())) return;
         const input = document.createElement("input");
         input.type = "file";
         input.accept = ".md,.markdown,.txt";
@@ -1772,7 +3078,7 @@
             reader.onload = () => {
                 const text = String(reader.result || "");
                 const memo = activeMemo();
-                mdEditor.setValue(text);
+                mdEditor.replaceContent(text);
                 if (memo) memo.content = text;
                 if (!el.memoTitle.value.trim()) {
                     el.memoTitle.value = file.name.replace(/\.(md|markdown|txt)$/i, "");
@@ -1840,6 +3146,8 @@
             const preset = state.activeFolder && state.activeFolder !== UNGROUPED ? state.activeFolder : "";
             openMemoCreateModal(preset);
         });
+
+        el.layoutBtn.addEventListener("click", () => toggleLayoutMode());
 
         el.memoGrid.addEventListener("click", (event) => {
             const cardAction = event.target.closest("[data-card-action]");
@@ -2072,7 +3380,7 @@
             clearDropHighlights();
         });
         el.memoGrid.addEventListener("dragstart", (event) => {
-            const card = event.target.closest(".memo-card[data-memo-id]");
+            const card = event.target.closest(".memo-card[data-memo-id], .memo-row[data-memo-id]");
             if (!card) return;
             state.dragMemoId = Number(card.dataset.memoId);
             state.dragFolder = null;
@@ -2083,7 +3391,7 @@
             }
         });
         el.memoGrid.addEventListener("dragend", (event) => {
-            event.target.closest(".memo-card")?.classList.remove("is-dragging");
+            event.target.closest(".memo-card, .memo-row")?.classList.remove("is-dragging");
             state.dragMemoId = null;
             state.dragFolder = null;
             clearDropHighlights();
@@ -2197,6 +3505,8 @@
             if (!memo) return;
             memo.content = value;
             markDirty();
+            // 正文一改，命中与预览 DOM 都过期了，等打字停下来再重算
+            scheduleFindRefresh(true);
         };
         el.memoTitle.addEventListener("input", () => {
             const memo = activeMemo();
@@ -2204,18 +3514,27 @@
             memo.title = el.memoTitle.value;
             markDirty();
         });
-        el.memoFolderSelect.addEventListener("change", () => {
-            const memo = activeMemo();
-            if (!memo) return;
-            memo.folder = el.memoFolderSelect.value;
-            markDirty();
-        });
         el.modeButtons.forEach((button) => {
             button.addEventListener("click", () => {
                 if (button.dataset.memoMode === state.viewMode) return;
                 mdEditor.applyViewMode(button.dataset.memoMode);
+                // 全屏里手动换过模式，退出全屏就停在这个模式
+                if (state.editorFullscreen) state.editorRestoreMode = button.dataset.memoMode;
             });
         });
+        el.memoPrevBtn.addEventListener("click", () => void stepEditorMemo(-1));
+        el.memoNextBtn.addEventListener("click", () => void stepEditorMemo(1));
+        el.memoFontSelect.addEventListener("change", () => setEditorFont(el.memoFontSelect.value));
+        el.memoFontSizeSelect.addEventListener("change", () => setEditorFontSize(el.memoFontSizeSelect.value));
+        // 手填字号：敲键时实时生效但不回写，提交（失焦 / 回车 / 点箭头）时再对齐到真正生效的值
+        el.memoFontSizeInput.addEventListener("input", () => setEditorFontSize(el.memoFontSizeInput.value, true));
+        el.memoFontSizeInput.addEventListener("change", () => setEditorFontSize(el.memoFontSizeInput.value));
+        el.memoFontSizeInput.addEventListener("keydown", (event) => {
+            if (event.key !== "Enter") return;
+            event.preventDefault();
+            el.memoFontSizeInput.blur();
+        });
+        el.memoFullscreenBtn.addEventListener("click", () => toggleEditorFullscreen());
         el.memoImportBtn.addEventListener("click", importMemo);
         el.memoExportBtn.addEventListener("click", exportMemo);
         el.memoDeleteBtn.addEventListener("click", () => {
@@ -2227,9 +3546,16 @@
             if (event.target === el.memoShortcutsPanel) toggleShortcutsPanel(false);
         });
         el.closeMemoEditorBtn.addEventListener("click", () => void closeEditor());
-        el.editorLayer.addEventListener("click", (event) => {
-            if (event.target === el.editorLayer) void closeEditor();
-        });
+        // 空白处（遮罩）点击不再关闭编辑器，避免改到一半误点丢失；退出用右上角关闭或 Esc
+        // 预览态只读：库的 previewOnly 只把编辑区压成 0 宽，工具栏按钮照样会往正文里插标记，
+        // 所以捕获阶段拦掉右侧开关（预览/目录）之外的所有按钮，键盘触发的 click 同样拦得住
+        el.memoMdContainer.addEventListener("click", (event) => {
+            if (state.viewMode !== "preview") return;
+            const item = event.target.closest(".md-editor-toolbar-item");
+            if (!item || item.closest(".md-editor-toolbar-right")) return;
+            event.preventDefault();
+            event.stopPropagation();
+        }, true);
     }
 
     function bindModalEvents() {
@@ -2238,6 +3564,17 @@
         el.cancelMemoCreateBtn.addEventListener("click", closeMemoCreateModal);
         el.memoCreateModal.addEventListener("click", (event) => {
             if (event.target === el.memoCreateModal) closeMemoCreateModal();
+        });
+        el.memoCreateKindButtons.forEach((button) => {
+            button.addEventListener("click", () => setCreateKind(button.dataset.memoCreateKind));
+        });
+        // 选完文件把文件名填进标题（标题已填过就不动），同时清掉上一次的报错
+        el.memoCreatePdfFile.addEventListener("change", () => {
+            el.memoCreateError.classList.add("hidden");
+            const file = el.memoCreatePdfFile.files?.[0];
+            if (file && !el.memoCreateTitle.value.trim()) {
+                el.memoCreateTitle.value = file.name.replace(/\.pdf$/i, "");
+            }
         });
 
         el.folderForm.addEventListener("submit", submitFolder);
@@ -2270,6 +3607,11 @@
 
         document.addEventListener("keydown", (event) => {
             if (event.key === "Escape") {
+                // 查找条开着时 Esc 只收查找条，不该顺手把整个编辑器关掉
+                if (docFind.open) {
+                    closeFind();
+                    return;
+                }
                 if (!el.memoShortcutsPanel.classList.contains("hidden")) {
                     toggleShortcutsPanel(false);
                     return;
@@ -2296,14 +3638,36 @@
                     return;
                 }
                 if (el.editorLayer.classList.contains("is-open")) {
+                    // 全屏态下 Esc 先复原，再按一次才关编辑器
+                    if (state.editorFullscreen) {
+                        toggleEditorFullscreen();
+                        return;
+                    }
                     void closeEditor();
                     return;
                 }
                 closeMobilePanels();
                 return;
             }
+            if (event.defaultPrevented || !el.editorLayer.classList.contains("is-open")) return;
             const ctrl = event.ctrlKey || event.metaKey;
-            if (!ctrl || event.defaultPrevented || !el.editorLayer.classList.contains("is-open")) return;
+            // Alt + V：编辑 / 分屏 / 预览 轮换，不带 Ctrl 以避开浏览器与库的既有绑定
+            if (event.altKey && !ctrl && !event.shiftKey && event.key.toLowerCase() === "v") {
+                event.preventDefault();
+                cycleViewMode();
+                return;
+            }
+            // 查找条开着时 Alt+C/W/R 换匹配方式，与 VSCode 一致；焦点在哪都能按
+            if (docFind.open && event.altKey && !ctrl && !event.shiftKey) {
+                const altFlags = { c: "caseSensitive", w: "wholeWord", r: "regexp" };
+                const flag = altFlags[event.key.toLowerCase()];
+                if (flag) {
+                    event.preventDefault();
+                    toggleFindFlag(flag);
+                }
+                return;
+            }
+            if (!ctrl) return;
             const key = event.key.toLowerCase();
             if (key === "s") {
                 event.preventDefault();
@@ -2318,6 +3682,25 @@
             if (key === "o" && event.shiftKey) {
                 event.preventDefault();
                 importMemo();
+                return;
+            }
+            if (key === "f" && event.shiftKey) {
+                event.preventDefault();
+                toggleEditorFullscreen();
+                return;
+            }
+            // Ctrl+F 由这一页接管：在弹窗里查当前这篇，不再走浏览器的整页查找
+            if (key === "f" && !event.shiftKey && !event.altKey) {
+                event.preventDefault();
+                if (docFind.open) closeFind();
+                else openFind();
+                return;
+            }
+            // F3 / Shift+F3 在命中之间前后走
+            if (event.key === "F3") {
+                event.preventDefault();
+                if (!docFind.open) openFind();
+                else stepFind(event.shiftKey ? -1 : 1);
                 return;
             }
             // 仅当焦点在 Markdown 编辑器内时，启用库未内置的列表 / 引用快捷键
@@ -2352,8 +3735,14 @@
         bindUserMenu();
         bindWorkspaceEvents();
         bindEditorEvents();
+        bindFindEvents();
         bindModalEvents();
         restoreCollapseState();
+        restoreLayoutMode();
+        renderEditorFontOptions();
+        restoreEditorFont();
+        renderEditorFontSizeOptions();
+        restoreEditorFontSize();
 
         const user = await Auth.loadCurrentUser();
         state.user = user;

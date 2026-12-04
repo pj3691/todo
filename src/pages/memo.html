@@ -4,9 +4,22 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <meta name="color-scheme" content="light">
+    <meta name="color-scheme" content="light dark">
     <title>备忘录 · GitStatus</title>
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%231f7a4d'/%3E%3Cpath d='M9 16.5l4.2 4.2L23.5 10' fill='none' stroke='white' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+    <script>
+        // 主题首帧定型：先按已存偏好或系统深浅设好 html[data-theme]，避免刷新时闪白
+        (function () {
+            try {
+                var saved = localStorage.getItem("gitstatus_theme_v1");
+                document.documentElement.dataset.theme = saved === "light" || saved === "dark" ? saved
+                    : (window.matchMedia && matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+            } catch (error) {
+                document.documentElement.dataset.theme = "light";
+            }
+        })();
+    </script>
+    <script src="/pages/assets/js/theme.js"></script>
     <link rel="stylesheet" href="/pages/assets/styles/theme.css">
     <link rel="stylesheet" href="/pages/assets/styles/components.css">
     <link rel="stylesheet" href="/pages/assets/styles/pet-widget.css">
@@ -67,7 +80,7 @@
             border: 1px dashed var(--line-strong);
             border-radius: var(--radius-lg);
             color: var(--muted);
-            background: rgba(255, 255, 255, 0.7);
+            background: var(--glass-soft);
             text-align: center;
         }
 
@@ -190,7 +203,7 @@
             height: 28px;
             padding: 0;
             border: 1px solid transparent;
-            border-radius: 7px;
+            border-radius: var(--radius-sm);
             background: transparent;
             color: var(--muted);
             cursor: pointer;
@@ -200,7 +213,7 @@
         .icon-btn:hover {
             color: var(--green-strong);
             background: var(--green-soft);
-            border-color: #b9d8c5;
+            border-color: var(--line-accent);
         }
 
         /* ---------- 分组树（复刻 todo 的可折叠层级树） ---------- */
@@ -231,7 +244,7 @@
             align-items: center;
             gap: 1px;
             border: 1px solid transparent;
-            border-radius: 8px;
+            border-radius: var(--radius-sm);
             transition: background 0.14s ease, border-color 0.14s ease;
         }
 
@@ -240,7 +253,7 @@
         }
 
         .folder-tree-row.active {
-            border-color: #cee6d7;
+            border-color: var(--line-accent);
             background: var(--green-soft);
         }
 
@@ -253,14 +266,14 @@
             place-items: center;
             border: 0;
             border-radius: 6px;
-            color: #8c9b91;
+            color: var(--muted-soft);
             background: transparent;
             cursor: pointer;
         }
 
         .folder-expand-btn:hover {
             color: var(--text);
-            background: rgba(255, 255, 255, 0.75);
+            background: var(--glass-soft);
         }
 
         .folder-expand-btn svg {
@@ -324,7 +337,7 @@
         }
 
         .folder-tree-row.active .folder-count {
-            background: #d8ecdf;
+            background: var(--green-tint);
             color: var(--green-strong);
         }
 
@@ -338,7 +351,7 @@
             place-items: center;
             border: 0;
             border-radius: 6px;
-            color: #84948a;
+            color: var(--muted-soft);
             background: transparent;
             cursor: pointer;
             opacity: 0.42;
@@ -355,23 +368,23 @@
         .folder-add-child-btn:hover,
         .folder-icon-action:hover {
             color: var(--green-strong);
-            background: #fff;
+            background: var(--surface-raised);
         }
 
         .folder-icon-action.is-danger {
-            color: #a28b88;
+            color: var(--red-idle);
         }
 
         .folder-icon-action.is-danger:hover {
-            color: #b42318;
-            background: #fff2f0;
+            color: var(--red);
+            background: var(--red-pale);
         }
 
         .folder-child-list {
             position: relative;
             margin-left: 13px;
             padding-left: 9px;
-            border-left: 1px solid #e0e9e2;
+            border-left: 1px solid var(--line);
         }
 
         .folder-root-list {
@@ -400,7 +413,7 @@
             overflow: hidden;
             border: 1px solid transparent;
             border-radius: 6px;
-            color: #65766b;
+            color: var(--muted);
             background: transparent;
             text-align: left;
             font-size: 0.65rem;
@@ -410,7 +423,7 @@
 
         .folder-project-btn:hover {
             color: var(--text);
-            background: rgba(255, 255, 255, 0.8);
+            background: var(--glass-medium);
             border-color: var(--line);
         }
 
@@ -420,10 +433,10 @@
             flex: 0 0 auto;
             display: grid;
             place-items: center;
-            border: 1px solid #bac8be;
+            border: 1px solid var(--green-glass);
             border-radius: 50%;
-            color: #fff;
-            background: #fff;
+            color: var(--surface-raised);
+            background: var(--surface-raised);
         }
 
         .folder-project-name {
@@ -440,9 +453,9 @@
             display: flex;
             align-items: center;
             gap: 4px;
-            border: 1px solid #cfe4d6;
-            border-radius: 8px;
-            background: #fff;
+            border: 1px solid var(--line-accent-soft);
+            border-radius: var(--radius-sm);
+            background: var(--surface-raised);
             box-shadow: var(--shadow-xs);
         }
 
@@ -454,14 +467,14 @@
             border: 1px solid var(--line-strong);
             border-radius: 6px;
             color: var(--text);
-            background: #fff;
+            background: var(--surface-raised);
             font-size: 0.7rem;
         }
 
         .folder-inline-form input:focus {
             outline: 0;
-            border-color: #6dae88;
-            box-shadow: 0 0 0 2px rgba(31, 122, 77, 0.1);
+            border-color: var(--green-mid);
+            box-shadow: 0 0 0 2px rgba(var(--green-rgb), 0.1);
         }
 
         .folder-inline-form button {
@@ -474,12 +487,12 @@
             border: 1px solid var(--line);
             border-radius: 6px;
             color: var(--muted);
-            background: #fff;
+            background: var(--surface-raised);
             cursor: pointer;
         }
 
         .folder-inline-form button[type="submit"] {
-            color: #fff;
+            color: var(--on-accent);
             border-color: var(--green);
             background: var(--green);
         }
@@ -497,9 +510,9 @@
             flex-direction: column;
             gap: 2px;
             border: 1px solid var(--line);
-            border-radius: 10px;
-            background: #fff;
-            box-shadow: 0 12px 32px rgba(20, 46, 30, 0.16);
+            border-radius: var(--radius-md);
+            background: var(--surface-raised);
+            box-shadow: 0 12px 32px rgba(var(--shadow-rgb), 0.16);
         }
 
         .folder-add-menu.hidden {
@@ -514,7 +527,7 @@
             align-items: center;
             gap: 8px;
             border: 0;
-            border-radius: 7px;
+            border-radius: var(--radius-sm);
             color: var(--text-soft);
             background: transparent;
             font: inherit;
@@ -538,9 +551,9 @@
 
         /* ---------- 拖拽排序 / 归组（来自 todo） ---------- */
         .folder-tree-row.drag-over {
-            border-color: #6dae88;
-            background: #e5f5eb;
-            box-shadow: inset 0 0 0 1px rgba(31, 122, 77, 0.08);
+            border-color: var(--green-mid);
+            background: var(--green-pale);
+            box-shadow: inset 0 0 0 1px rgba(var(--green-rgb), 0.08);
         }
 
         .folder-tree-node.is-dragging > .folder-tree-row,
@@ -564,28 +577,29 @@
             cursor: grabbing;
         }
 
-        .memo-card.is-dragging {
+        .memo-card.is-dragging,
+        .memo-row.is-dragging {
             opacity: 0.45;
         }
 
         .folder-section.drag-over {
-            border-color: #6cae86;
-            background: #edf8f1;
-            box-shadow: inset 0 0 0 2px rgba(31, 122, 77, 0.1);
+            border-color: var(--green-mid);
+            background: var(--green-pale);
+            box-shadow: inset 0 0 0 2px rgba(var(--green-rgb), 0.1);
         }
 
         .folder-empty-slot.drag-over {
             color: var(--green-strong);
-            border-color: #71b28c;
+            border-color: var(--green-mid);
             background: var(--green-soft);
         }
 
-        /* 拖入 .md 文件时的整板高亮 */
+        /* 拖入 .md / .pdf 文件或文件夹时的整板高亮 */
         .memo-grid.file-drag-over {
-            outline: 2px dashed #71b28c;
+            outline: 2px dashed var(--green-mid);
             outline-offset: 6px;
-            border-radius: 12px;
-            background: rgba(31, 122, 77, 0.04);
+            border-radius: var(--radius-md);
+            background: rgba(var(--green-rgb), 0.04);
         }
 
         /* ---------- 中间文件夹分区（复刻 todo） ---------- */
@@ -593,8 +607,8 @@
             position: relative;
             padding: 12px;
             border: 1px solid var(--line);
-            border-radius: 15px;
-            background: rgba(255, 255, 255, 0.62);
+            border-radius: var(--radius-md);
+            background: var(--glass-soft);
             transition: border-color 0.16s ease, background 0.16s ease;
         }
 
@@ -609,8 +623,8 @@
             height: 7px;
             margin-left: 2px;
             flex: 0 0 auto;
-            border-right: 1.6px solid #8a9a8f;
-            border-bottom: 1.6px solid #8a9a8f;
+            border-right: 1.6px solid var(--green-mute);
+            border-bottom: 1.6px solid var(--green-mute);
             transform: rotate(45deg) translate(-1px, -2px);
             transition: transform 0.18s ease;
         }
@@ -646,7 +660,7 @@
             display: grid;
             place-items: center;
             border: 1px solid var(--line);
-            border-radius: 8px;
+            border-radius: var(--radius-sm);
             color: var(--green-strong);
             background: var(--green-soft);
         }
@@ -665,7 +679,7 @@
             border: 1px solid var(--line);
             border-radius: 999px;
             color: var(--muted);
-            background: #fff;
+            background: var(--surface-raised);
             font-size: 0.61rem;
             font-weight: 700;
             text-align: center;
@@ -684,7 +698,7 @@
             padding: 1px 3px;
             overflow: hidden;
             border: 0;
-            border-radius: 4px;
+            border-radius: 6px;
             color: var(--muted);
             background: transparent;
             font: inherit;
@@ -701,7 +715,7 @@
         }
 
         .section-crumb-sep {
-            color: #b1bdb4;
+            color: var(--faint);
             font-size: 0.7rem;
         }
 
@@ -730,9 +744,9 @@
             align-items: center;
             gap: 4px;
             border: 1px solid var(--line);
-            border-radius: 7px;
+            border-radius: 6px;
             color: var(--muted);
-            background: #fff;
+            background: var(--surface-raised);
             font-size: 0.65rem;
             font-weight: 700;
             cursor: pointer;
@@ -741,20 +755,20 @@
 
         .folder-mini-btn:hover {
             color: var(--green-strong);
-            border-color: #c5e0cf;
+            border-color: var(--green-tint);
             background: var(--green-soft);
         }
 
         .folder-mini-btn.delete {
-            color: #b42318;
-            border-color: #efc9c4;
-            background: #fff8f7;
+            color: var(--red);
+            border-color: var(--line-danger);
+            background: var(--red-pale);
         }
 
         .folder-mini-btn.delete:hover {
-            color: #8f1c13;
-            border-color: #e3a9a2;
-            background: #fff0ee;
+            color: var(--red-strong);
+            border-color: var(--line-danger-strong);
+            background: var(--red-soft);
         }
 
         .folder-section-grid {
@@ -770,7 +784,7 @@
             display: flex;
             flex-direction: column;
             gap: 11px;
-            border-left: 1px dashed #d6e2d9;
+            border-left: 1px dashed var(--line-strong);
         }
 
         .folder-empty-slot {
@@ -781,9 +795,9 @@
             gap: 7px;
             padding: 16px;
             border: 1px dashed var(--line-strong);
-            border-radius: 11px;
-            color: #89988e;
-            background: rgba(248, 251, 248, 0.72);
+            border-radius: var(--radius-md);
+            color: var(--muted-soft);
+            background: var(--surface-glass-soft);
             font-size: 0.7rem;
             text-align: center;
         }
@@ -802,10 +816,10 @@
             align-items: center;
             gap: 8px;
             overflow: hidden;
-            border: 1px dashed #c9dccf;
-            border-radius: 10px;
+            border: 1px dashed var(--line-accent-soft);
+            border-radius: var(--radius-md);
             color: var(--text-soft);
-            background: #f6fbf7;
+            background: var(--surface-inset);
             font: inherit;
             text-align: left;
             cursor: pointer;
@@ -814,8 +828,8 @@
 
         .subfolder-card:hover {
             border-style: solid;
-            border-color: #96c6a8;
-            background: #edf7f1;
+            border-color: var(--green-mid);
+            background: var(--surface-pale);
             transform: translateY(-1px);
         }
 
@@ -825,7 +839,7 @@
             flex: 0 0 auto;
             display: grid;
             place-items: center;
-            border-radius: 7px;
+            border-radius: var(--radius-sm);
             color: var(--green-strong);
             background: var(--green-soft);
         }
@@ -850,14 +864,14 @@
             border: 1px solid var(--line);
             border-radius: 999px;
             color: var(--green-strong);
-            background: rgba(255, 255, 255, 0.78);
+            background: var(--glass-medium);
             font-size: 0.61rem;
             font-weight: 700;
         }
 
         .subfolder-chevron {
             flex: 0 0 auto;
-            color: #9daf9f;
+            color: var(--faint);
         }
 
         /* ---------- 中间卡片面板 ---------- */
@@ -923,16 +937,16 @@
             align-items: center;
             justify-content: center;
             border: 1px solid var(--green-strong);
-            border-radius: 50%;
+            border-radius: var(--radius-sm);
             background: var(--green-strong);
-            color: #fff;
+            color: var(--on-accent);
             cursor: pointer;
-            box-shadow: 0 6px 14px rgba(31, 122, 77, 0.22);
+            box-shadow: 0 6px 14px rgba(var(--green-rgb), 0.22);
             transition: background 0.16s ease, transform 0.16s ease;
         }
 
         .board-new-btn:hover {
-            background: #16603c;
+            background: var(--green-strong);
             transform: translateY(-1px);
         }
 
@@ -981,7 +995,7 @@
             flex: 0 0 auto;
             display: grid;
             place-items: center;
-            border-radius: 10px;
+            border-radius: var(--radius-sm);
             color: var(--green-strong);
             background: var(--green-soft);
         }
@@ -1041,7 +1055,7 @@
         }
 
         .memo-card:hover {
-            border-color: #b9d8c5;
+            border-color: var(--line-accent);
             box-shadow: var(--shadow-sm);
             transform: translateY(-1px);
         }
@@ -1077,18 +1091,18 @@
         .memo-card-menu .icon-btn {
             width: 28px;
             height: 28px;
-            border-radius: 8px;
+            border-radius: var(--radius-sm);
         }
 
         .memo-card-menu .icon-btn:hover {
             color: var(--green-strong);
             background: var(--green-soft);
-            border-color: #cce6d5;
+            border-color: var(--line-accent);
         }
 
         .memo-card-menu .icon-btn.delete:hover {
             color: var(--red);
-            border-color: #f1cbc7;
+            border-color: var(--line-danger-soft);
             background: var(--red-soft);
         }
 
@@ -1181,7 +1195,7 @@
             height: 30px;
             padding: 0 8px;
             border: 1px solid var(--line-strong);
-            border-radius: 7px;
+            border-radius: var(--radius-sm);
             background: var(--surface);
             color: var(--text-soft);
             font-size: 0.74rem;
@@ -1191,7 +1205,7 @@
 
         .page-size-wrap select:hover,
         .memo-select:hover {
-            border-color: #b9d8c5;
+            border-color: var(--line-accent);
         }
 
         .pagination {
@@ -1205,7 +1219,7 @@
             height: 28px;
             padding: 0 8px;
             border: 1px solid var(--line-strong);
-            border-radius: 7px;
+            border-radius: var(--radius-sm);
             background: var(--surface);
             color: var(--text-soft);
             font-size: 0.72rem;
@@ -1213,14 +1227,14 @@
         }
 
         .page-btn:hover:not(:disabled) {
-            border-color: #b9d8c5;
+            border-color: var(--line-accent);
             color: var(--green-strong);
         }
 
         .page-btn.is-active {
             border-color: var(--green-strong);
             background: var(--green-strong);
-            color: #fff;
+            color: var(--on-accent);
         }
 
         .page-btn:disabled {
@@ -1294,7 +1308,7 @@
         }
 
         .calendar-nav:hover {
-            border-color: #b9d8c5;
+            border-color: var(--line-accent);
             color: var(--green-strong);
         }
 
@@ -1334,14 +1348,14 @@
         }
 
         .calendar-day.is-today {
-            border-color: #b9d8c5;
+            border-color: var(--line-accent);
             font-weight: 700;
         }
 
         .calendar-day.is-selected {
             background: var(--green-strong);
             border-color: var(--green-strong);
-            color: #fff;
+            color: var(--on-accent);
         }
 
         .cal-dot {
@@ -1356,7 +1370,7 @@
         }
 
         .calendar-day.is-selected .cal-dot {
-            background: #fff;
+            background: var(--surface-raised);
         }
 
         .filter-body {
@@ -1372,7 +1386,7 @@
             padding: 0 9px;
             height: 32px;
             border: 1px solid var(--line);
-            border-radius: 7px;
+            border-radius: var(--radius-sm);
             background: var(--surface-soft);
             color: var(--muted);
         }
@@ -1433,7 +1447,7 @@
         .stats-mini {
             padding: 8px 10px;
             border: 1px solid var(--line);
-            border-radius: 9px;
+            border-radius: var(--radius-md);
             background: var(--surface-soft);
         }
 
@@ -1484,7 +1498,7 @@
             display: block;
             height: 100%;
             border-radius: 999px;
-            background: linear-gradient(90deg, #5cb887, #1f7a4d);
+            background: linear-gradient(90deg, var(--bar-grad-a), var(--bar-grad-b));
         }
 
         .panel-backdrop {
@@ -1500,7 +1514,7 @@
             align-items: center;
             justify-content: center;
             padding: 24px;
-            background: rgba(9, 27, 16, 0.56);
+            background: var(--scrim);
         }
 
         .memo-editor-layer.is-open {
@@ -1508,6 +1522,7 @@
         }
 
         .memo-editor-dialog {
+            position: relative;
             width: min(1100px, 100%);
             height: min(860px, calc(100vh - 48px));
             display: flex;
@@ -1518,13 +1533,70 @@
             box-shadow: var(--shadow-lg);
         }
 
+        /* 全屏预览：弹窗铺满视口，退出时由脚本换回进入前的视图模式 */
+        .memo-editor-layer.is-fullscreen {
+            padding: 0;
+        }
+
+        .memo-editor-layer.is-fullscreen .memo-editor-dialog {
+            width: 100%;
+            height: 100vh;
+            height: 100dvh;
+            border-radius: 0;
+        }
+
+        /* 上下篇：浮在正文两侧，只有悬停到按钮本身或键盘聚焦才实起来，
+           整块弹窗的 hover 不再触发，平时压到很淡 */
+        .memo-editor-nav {
+            position: absolute;
+            top: 50%;
+            z-index: 2;
+            width: 30px;
+            height: 44px;
+            padding: 0;
+            display: inline-grid;
+            place-items: center;
+            transform: translateY(-50%);
+            border: 1px solid var(--line);
+            border-radius: var(--radius-sm);
+            color: var(--muted);
+            background: var(--surface-glass-strong);
+            box-shadow: var(--shadow-xs);
+            cursor: pointer;
+            opacity: 0.16;
+            transition: opacity 0.16s ease, color 0.16s ease, border-color 0.16s ease;
+        }
+
+        .memo-editor-nav.is-prev {
+            left: 8px;
+        }
+
+        .memo-editor-nav.is-next {
+            right: 8px;
+        }
+
+        .memo-editor-nav:hover,
+        .memo-editor-nav:focus-visible {
+            opacity: 1;
+        }
+
+        .memo-editor-nav:hover {
+            color: var(--green-strong);
+            border-color: var(--line-accent);
+        }
+
+        .memo-editor-nav:disabled {
+            opacity: 0.06;
+            cursor: default;
+            pointer-events: none;
+        }
+
         .memo-editor-head {
             display: flex;
             flex-wrap: wrap;
             align-items: center;
             gap: 10px;
-            padding: 12px 16px;
-            border-bottom: 1px solid var(--line);
+            padding: 12px 16px 6px;
             flex-shrink: 0;
         }
 
@@ -1547,23 +1619,46 @@
             font-weight: 500;
         }
 
-        .memo-title-input:focus {
-            border-color: #b9d8c5;
+        /* 标题本来就是无边框的，全站那圈 3px 实线描边会凭空描出一个方框，
+           这里只把下划线提亮一档当作聚焦提示 */
+        .memo-title-input:focus-visible {
+            outline: none;
         }
 
+        .memo-title-input:focus {
+            border-color: var(--green-mid);
+        }
+
+        /* 头部按组排布：视图组 | 文件组 | 符号组，组间一根竖线，组内等距 */
         .memo-editor-actions {
             display: flex;
             flex-wrap: wrap;
             align-items: center;
+            gap: 10px;
+        }
+
+        .memo-btn-group {
+            display: flex;
+            align-items: center;
             gap: 8px;
         }
 
-        .memo-folder-select {
+        /* 符号组的两个按钮是一组开关，挨得更近一点 */
+        .memo-btn-group.is-icons {
+            gap: 6px;
+        }
+
+        .memo-action-sep {
+            width: 1px;
+            height: 18px;
+            background: var(--line-strong);
+        }
+
+        .memo-ctl-select {
             height: 30px;
-            max-width: 160px;
             padding: 0 8px;
             border: 1px solid var(--line-strong);
-            border-radius: 7px;
+            border-radius: var(--radius-sm);
             background: var(--surface);
             color: var(--text-soft);
             font-size: 0.74rem;
@@ -1571,18 +1666,74 @@
             cursor: pointer;
         }
 
+        .memo-ctl-select:focus {
+            border-color: var(--green-mid);
+        }
+
+        /* 全站 :focus-visible 的 3px 实线描边优先级比这里基类的 outline: none 高，
+           必须同样用 :focus-visible 才压得住，否则小控件外围就多出一圈粗框 */
+        .memo-ctl-select:focus-visible {
+            outline: none;
+        }
+
+        .memo-font-select {
+            min-width: 104px;
+            max-width: 148px;
+        }
+
+        /* 字号是"下拉选档 + 手动填入"一对控件，成组摆放，读起来是一个东西 */
+        .memo-font-size-group {
+            display: flex;
+            align-items: center;
+            gap: 4px;
+        }
+
+        .memo-font-size-select {
+            min-width: 74px;
+        }
+
+        .memo-ctl-input {
+            width: 56px;
+            height: 30px;
+            padding: 0 6px 0 8px;
+            border: 1px solid var(--line-strong);
+            border-radius: var(--radius-sm);
+            background: var(--surface);
+            color: var(--text-soft);
+            font-size: 0.74rem;
+            outline: none;
+        }
+
+        .memo-ctl-input:focus {
+            border-color: var(--green-mid);
+            color: var(--text);
+        }
+
+        .memo-ctl-input:focus-visible {
+            outline: none;
+        }
+
+        /* 数字框自带的上下箭头在 30px 高里偏挤，只留悬停与聚焦时可见 */
+        .memo-ctl-input::-webkit-inner-spin-button {
+            opacity: .35;
+        }
+
+        .memo-ctl-input:focus::-webkit-inner-spin-button {
+            opacity: 1;
+        }
+
         .memo-mode-switch {
             display: inline-flex;
             padding: 2px;
             border: 1px solid var(--line-strong);
-            border-radius: 999px;
+            border-radius: var(--radius-sm);
             background: var(--surface-soft);
         }
 
         .memo-mode-switch button {
             padding: 4px 12px;
             border: 0;
-            border-radius: 999px;
+            border-radius: calc(var(--radius-sm) - 3px);
             background: transparent;
             color: var(--muted);
             font-size: 0.72rem;
@@ -1593,19 +1744,130 @@
 
         .memo-mode-switch button.is-active {
             background: var(--green-strong);
-            color: #fff;
+            color: var(--on-accent);
+        }
+
+        /* 文字按钮一套尺寸一套圆角，功能色只给导入 / 导出 / 删除三枚 */
+        .memo-action-btn {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            min-height: 30px;
+            min-width: 46px;
+            padding: 0 11px;
+            border: 1px solid var(--line-strong);
+            border-radius: var(--radius-sm);
+            background: var(--surface);
+            color: var(--text-soft);
+            font-size: 0.72rem;
+            font-weight: 650;
+            cursor: pointer;
+            white-space: nowrap;
+            transition: border-color 0.15s ease, color 0.15s ease, background 0.15s ease;
+        }
+
+        .memo-action-btn:hover {
+            border-color: var(--line-accent);
+            color: var(--green-strong);
+            background: var(--green-soft);
+        }
+
+        .memo-action-btn.is-import {
+            border-color: var(--line-info-strong);
+            color: var(--blue-strong);
+            background: var(--blue-soft);
+        }
+
+        .memo-action-btn.is-import:hover {
+            border-color: var(--blue-strong);
+            color: var(--blue-strong);
+            background: var(--blue-soft-strong);
+        }
+
+        .memo-action-btn.is-export {
+            border-color: var(--cyan-line-strong);
+            color: var(--cyan-strong);
+            background: var(--cyan-soft);
+        }
+
+        .memo-action-btn.is-export:hover {
+            border-color: var(--cyan-strong);
+            color: var(--cyan-strong);
+            background: var(--cyan-soft-strong);
+        }
+
+        .memo-action-btn.is-danger {
+            border-color: var(--line-danger-strong);
+            color: var(--red-strong);
+            background: var(--red-soft);
+        }
+
+        .memo-action-btn.is-danger:hover {
+            border-color: var(--red-strong);
+            color: var(--red-strong);
+            background: var(--red-pale);
+        }
+
+        /* 符号按钮：与文字按钮同高同圆角，只是不带文字 */
+        .memo-icon-btn {
+            width: 30px;
+            height: 30px;
+            padding: 0;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            border: 1px solid var(--line-strong);
+            border-radius: var(--radius-sm);
+            background: var(--surface);
+            color: var(--muted);
+            font-size: 0.8rem;
+            line-height: 1;
+            cursor: pointer;
+            transition: border-color 0.15s ease, color 0.15s ease, background 0.15s ease;
+        }
+
+        .memo-icon-btn:hover {
+            border-color: var(--line-accent);
+            color: var(--green-strong);
+            background: var(--green-soft);
+        }
+
+        /* 处于全屏中时按钮保持"已按下"的样子，一眼看出当前状态 */
+        .memo-icon-btn.is-active {
+            border-color: var(--line-accent);
+            color: var(--green-strong);
+            background: var(--green-soft);
+        }
+
+        /* PDF 才显示的行内全屏按钮：PDF 没有 Markdown 工具栏可挂 */
+        .memo-status-fullscreen {
+            display: none;
+            margin-left: 2px;
+        }
+
+        .memo-editor-dialog.is-pdf .memo-status-fullscreen {
+            display: inline-flex;
+        }
+
+        /* 保存状态挪到元信息行的右端；这一行和标题行共用同一段留白，只在正文上方留一条线 */
+        .memo-editor-status {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            padding: 2px 16px 10px;
+            border-bottom: 1px solid var(--line);
+            flex-shrink: 0;
         }
 
         .memo-save-state {
-            min-width: 76px;
+            margin-left: auto;
             color: var(--muted);
             font-size: 0.68rem;
-            text-align: right;
             white-space: nowrap;
         }
 
         .memo-save-state.is-dirty {
-            color: #b7791f;
+            color: var(--amber);
         }
 
         .memo-save-state.is-saving {
@@ -1616,47 +1878,17 @@
             color: var(--red);
         }
 
-        .memo-action-btn {
-            display: inline-flex;
-            align-items: center;
-            justify-content: center;
-            min-height: 28px;
-            padding: 0 10px;
-            border: 1px solid var(--line-strong);
-            border-radius: 7px;
-            background: var(--surface);
-            color: var(--text-soft);
-            font-size: 0.72rem;
-            cursor: pointer;
-            white-space: nowrap;
-            transition: border-color 0.15s ease, color 0.15s ease, background 0.15s ease;
-        }
-
-        .memo-action-btn:hover {
-            border-color: #b9d8c5;
-            color: var(--green-strong);
-            background: var(--green-soft);
-        }
-
-        .memo-action-btn.is-danger:hover {
-            border-color: #f0c9c5;
-            color: var(--red);
-            background: var(--red-soft);
-        }
-
         .memo-meta {
             display: flex;
             align-items: center;
             gap: 16px;
             flex-wrap: wrap;
-            padding: 7px 16px;
-            border-bottom: 1px solid var(--line);
             color: var(--muted);
             font-size: 0.68rem;
-            flex-shrink: 0;
         }
 
         .memo-editor-body {
+            position: relative;
             flex: 1;
             min-height: 0;
             display: flex;
@@ -1708,6 +1940,279 @@
             display: flex;
         }
 
+        /* 大文档的预览动不动上万个节点，排版要几百毫秒。若这一堆活儿和弹窗外壳挤在同一帧，
+           整扇弹窗都得等排版完才出现，看着就像点了没反应。这里只把正文区摘出排版，
+           头部与工具栏先出现，下一帧再放开正文。 */
+        .memo-md-container.is-deferred .md-editor-content {
+            display: none;
+        }
+
+        /* 放开前用几行占位线填住正文区，表示正在渲染，不新增任何文字 */
+        .memo-md-container.is-deferred .md-editor::after {
+            content: "";
+            flex: 1;
+            min-height: 0;
+            background: repeating-linear-gradient(180deg,
+                    var(--surface-soft) 0 13px,
+                    rgba(0, 0, 0, 0) 13px 34px);
+            animation: memo-rendering 1s ease-in-out infinite;
+        }
+
+        @keyframes memo-rendering {
+            0% {
+                opacity: .38;
+            }
+            50% {
+                opacity: .82;
+            }
+            100% {
+                opacity: .38;
+            }
+        }
+
+        /* ---------- 文档内查找条（Ctrl+F，照 VSCode 的查找框排布） ---------- */
+        .memo-find {
+            position: absolute;
+            top: var(--memo-find-top, 10px);
+            right: 18px;
+            z-index: 3;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            padding: 4px;
+            border: 1px solid var(--line-strong);
+            border-radius: var(--radius-sm);
+            background: var(--surface-raised);
+            box-shadow: var(--shadow-md);
+            opacity: 0;
+            visibility: hidden;
+            transform: translateY(-6px);
+            transition: opacity 0.16s ease, transform 0.16s ease, visibility 0s linear 0.16s;
+        }
+
+        .memo-find.is-open {
+            opacity: 1;
+            visibility: visible;
+            transform: none;
+            transition: opacity 0.16s ease, transform 0.16s ease;
+        }
+
+        /* 输入区不单独描边：查找框外圈已经有一层边框，里面再套一层就成了双层框 */
+        .memo-find-field {
+            display: flex;
+            align-items: center;
+            gap: 2px;
+            min-width: 232px;
+            padding: 0 2px 0 7px;
+            border-radius: calc(var(--radius-sm) - 3px);
+            background: var(--surface-soft);
+        }
+
+        .memo-find.is-invalid {
+            border-color: var(--line-danger-strong);
+        }
+
+        .memo-find-input {
+            flex: 1;
+            min-width: 0;
+            height: 24px;
+            padding: 0;
+            border: 0;
+            outline: 0;
+            background: transparent;
+            color: var(--text);
+            font-size: 12px;
+        }
+
+        .memo-find-input::placeholder {
+            color: var(--muted-soft);
+        }
+
+        /* 全站 :focus-visible 是 3px 实线描边，套进这条三十几 px 高的查找框就成了粗绿框，
+           这里改成贴着控件自己边界的 1px 内描边 */
+        .memo-find-input:focus-visible {
+            outline: none;
+        }
+
+        .memo-find-flag:focus-visible,
+        .memo-find-op:focus-visible {
+            outline: none;
+            box-shadow: inset 0 0 0 1px rgba(var(--green-rgb), 0.5);
+        }
+
+        .memo-find-flags {
+            display: flex;
+            align-items: center;
+            gap: 1px;
+        }
+
+        .memo-find-flag,
+        .memo-find-op {
+            height: 20px;
+            min-width: 22px;
+            padding: 0 3px;
+            border: 0;
+            border-radius: 6px;
+            background: transparent;
+            color: var(--muted);
+            font-size: 11px;
+            font-weight: 650;
+            line-height: 20px;
+            cursor: pointer;
+            opacity: 0.72;
+            transition: background 0.14s ease, color 0.14s ease, opacity 0.14s ease;
+        }
+
+        .memo-find-flag:hover,
+        .memo-find-op:hover {
+            opacity: 1;
+            background: var(--surface-muted);
+        }
+
+        .memo-find-flag.is-on {
+            opacity: 1;
+            color: var(--green);
+            background: rgba(var(--green-rgb), 0.14);
+        }
+
+        .memo-find-count {
+            min-width: 58px;
+            text-align: center;
+            font-size: 11px;
+            color: var(--muted);
+            white-space: nowrap;
+        }
+
+        .memo-find-count.is-none {
+            color: var(--muted-soft);
+        }
+
+        .memo-find.is-invalid .memo-find-count {
+            color: var(--red);
+        }
+
+        .memo-find-ops {
+            display: flex;
+            align-items: center;
+            gap: 1px;
+        }
+
+        .memo-find-op:disabled {
+            opacity: 0.2;
+            cursor: default;
+        }
+
+        /* 命中用 CSS Highlight API 画，不动正文 DOM，编辑器重渲染与滚动都不受影响 */
+        ::highlight(memo-find) {
+            background-color: rgba(var(--amber-rgb), 0.3);
+        }
+
+        ::highlight(memo-find-active) {
+            background-color: var(--amber-mid);
+            color: var(--text);
+        }
+
+        @media (max-width: 720px) {
+            .memo-find {
+                left: 10px;
+                right: 10px;
+            }
+
+            .memo-find-field {
+                flex: 1;
+                min-width: 0;
+            }
+
+            .memo-find-count {
+                min-width: 46px;
+            }
+        }
+
+        /* PDF 备忘录：同一个弹窗换成只读查看器，编辑相关的控件整排隐藏 */
+        .memo-pdf-viewer {
+            position: relative;
+            display: none;
+            flex: 1;
+            min-height: 0;
+            background: var(--surface-soft);
+        }
+
+        .memo-editor-dialog.is-pdf .memo-pdf-viewer {
+            display: block;
+        }
+
+        .memo-editor-dialog.is-pdf .memo-md-container {
+            display: none;
+        }
+
+        .memo-editor-dialog.is-pdf .memo-btn-group.is-view,
+        .memo-editor-dialog.is-pdf .memo-action-sep.is-view-sep,
+        .memo-editor-dialog.is-pdf #memoImportBtn,
+        .memo-editor-dialog.is-pdf #memoFindBtn,
+        .memo-editor-dialog.is-pdf #memoShortcutsBtn {
+            display: none;
+        }
+
+        .memo-pdf-frame {
+            display: block;
+            width: 100%;
+            height: 100%;
+            border: 0;
+        }
+
+        /* 载入中与出错提示盖在查看器上，不拦截鼠标 */
+        .memo-pdf-hint {
+            position: absolute;
+            inset: 0;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            margin: 0;
+            color: var(--muted);
+            font-size: 0.8rem;
+            pointer-events: none;
+        }
+
+        .memo-pdf-hint:empty {
+            display: none;
+        }
+
+        .memo-file-input {
+            padding-right: 8px;
+            font-size: 0.76rem;
+        }
+
+        .memo-file-input::file-selector-button {
+            margin-right: 10px;
+            padding: 4px 10px;
+            border: 1px solid var(--line-strong);
+            border-radius: 6px;
+            background: var(--surface-soft);
+            color: var(--text-soft);
+            font: inherit;
+            font-weight: 650;
+            cursor: pointer;
+        }
+
+        .memo-file-hint {
+            margin: 6px 0 0;
+            color: var(--muted);
+            font-size: 0.7rem;
+        }
+
+        /* PDF 角标：卡片与列表行共用 */
+        .memo-kind-tag {
+            display: inline-block;
+            margin-right: 6px;
+            padding: 1px 5px;
+            border-radius: 5px;
+            background: var(--red-soft);
+            color: var(--red-strong);
+            font-size: 0.6rem;
+            font-weight: 800;
+            vertical-align: 2px;
+        }
+
         .memo-md-container .md-editor {
             flex: 1;
             min-width: 0;
@@ -1719,6 +2224,60 @@
             --md-bk-color: var(--surface);
         }
 
+        /* 正文字体切换：字族由 memo.js 按下拉选项写进弹窗的 --memo-editor-font，
+           选「系统默认」时不带 data-memo-font 属性，正文沿用页面与库自带字族。
+           库把编辑区字族写在 .md-editor .ͼ1 .cm-scroller（三个类），这里同样三个类，
+           靠页内样式表排在 vendor 之后压过它。 */
+        .memo-editor-dialog[data-memo-font] .md-editor,
+        .memo-editor-dialog[data-memo-font] .cm-content,
+        .memo-editor-dialog[data-memo-font] .cm-scroller {
+            font-family: var(--memo-editor-font);
+        }
+
+        .memo-editor-dialog[data-memo-font] .md-editor-preview code {
+            font-family: var(--mono);
+        }
+
+        /* 下拉框自身也用所选字族，收起时就能看出当前用的是哪种字体 */
+        .memo-editor-dialog[data-memo-font] .memo-font-select {
+            font-family: var(--memo-editor-font);
+        }
+
+        /* 正文字号：下拉选档或手动填入，结果写进弹窗的 --memo-editor-font-size；
+           选「默认」时摘掉 data-memo-font-size，正文回到库自带的 16px。
+           标题本来就是 em 单位，跟着根字号缩放；库里 code 与提示块写死 px，
+           按 16px 基准换算成同比例，否则字号调大后代码会被压成小注。
+           编辑区库设的是 14px（比正文小 2px），这里同样保留这 2px 差。 */
+        .memo-editor-dialog[data-memo-font-size] .md-editor-preview {
+            font-size: var(--memo-editor-font-size);
+        }
+
+        .memo-editor-dialog[data-memo-font-size] .md-editor-preview .md-editor-code,
+        .memo-editor-dialog[data-memo-font-size] .md-editor-preview .md-editor-code .md-editor-code-head {
+            font-size: calc(var(--memo-editor-font-size) * 0.75);
+        }
+
+        .memo-editor-dialog[data-memo-font-size] .md-editor-preview .md-editor-code pre code,
+        .memo-editor-dialog[data-memo-font-size] .md-editor-preview .md-editor-admonition {
+            font-size: calc(var(--memo-editor-font-size) * 0.875);
+        }
+
+        .memo-editor-dialog[data-memo-font-size] .md-editor .cm-editor {
+            font-size: calc(var(--memo-editor-font-size) - 2px);
+        }
+
+        /* 预览态只读：排版按钮整排失效（memo.js 另有捕获阶段拦截兜底），
+           右侧的目录开关是只读功能，保留可用 */
+        .memo-md-container[data-view-mode="preview"] .md-editor-toolbar-item {
+            pointer-events: none;
+            opacity: .45;
+        }
+
+        .memo-md-container[data-view-mode="preview"] .md-editor-toolbar-right .md-editor-toolbar-item {
+            pointer-events: auto;
+            opacity: 1;
+        }
+
         /* ---------- 快捷键面板 ---------- */
         .memo-shortcuts-layer {
             position: fixed;
@@ -1727,7 +2286,7 @@
             display: flex;
             align-items: center;
             justify-content: center;
-            background: rgba(9, 27, 16, 0.4);
+            background: var(--scrim-mid);
             -webkit-backdrop-filter: blur(4px);
             backdrop-filter: blur(4px);
         }
@@ -1741,7 +2300,7 @@
         }
 
         .desktop-app .side-panel {
-            background: rgba(255, 255, 255, 0.97);
+            background: var(--surface-glass-strong);
         }
 
         .memo-shortcuts-layer.hidden {
@@ -1753,9 +2312,9 @@
             max-height: 80vh;
             overflow-y: auto;
             padding: 20px 24px;
-            border-radius: 12px;
-            background: #fff;
-            box-shadow: 0 16px 48px rgba(0, 0, 0, 0.18);
+            border-radius: var(--radius-md);
+            background: var(--surface-raised);
+            box-shadow: 0 16px 48px rgba(var(--shadow-rgb), 0.18);
         }
 
         .memo-shortcuts-head {
@@ -1791,8 +2350,8 @@
         .memo-shortcuts-card h4 {
             margin: 0 0 8px;
             padding-bottom: 4px;
-            border-bottom: 1px solid #f0f0f0;
-            color: #909399;
+            border-bottom: 1px solid var(--line);
+            color: var(--muted-soft);
             font-size: 0.66rem;
             font-weight: 600;
             letter-spacing: 0.12em;
@@ -1811,10 +2370,10 @@
 
         .memo-shortcuts-card kbd {
             padding: 2px 8px;
-            border: 1px solid #e4e7ed;
+            border: 1px solid var(--line-strong);
             border-radius: 4px;
-            background: #f5f7fa;
-            color: #606266;
+            background: var(--surface-soft);
+            color: var(--text-dim);
             font-family: Consolas, Monaco, monospace;
             font-size: 0.68rem;
             white-space: nowrap;
@@ -1906,7 +2465,7 @@
 
         .markdown-body blockquote {
             padding: 8px 14px;
-            border-left: 3px solid #b9d8c5;
+            border-left: 3px solid var(--line-accent);
             border-radius: 0 8px 8px 0;
             background: var(--surface-soft);
             color: var(--muted);
@@ -1916,7 +2475,7 @@
             padding: 0.15em 0.4em;
             border-radius: 4px;
             background: var(--surface-muted);
-            color: #1d6b45;
+            color: var(--green);
             font-family: "Cascadia Code", Consolas, "Courier New", monospace;
             font-size: 0.82em;
         }
@@ -1976,9 +2535,9 @@
         }
 
         .modal-footer .btn-danger {
-            color: #fff;
-            border-color: #c0392b;
-            background: #c0392b;
+            color: var(--on-accent);
+            border-color: var(--red);
+            background: var(--red);
         }
 
         /* ============================================================
@@ -2013,8 +2572,8 @@
             display: block;
             overflow: hidden;
             border: 1px solid var(--line);
-            border-radius: 15px;
-            background: rgba(255, 255, 255, 0.92);
+            border-radius: var(--radius-md);
+            background: var(--panel-strong);
             box-shadow: var(--shadow-xs);
             -webkit-backdrop-filter: blur(14px);
             backdrop-filter: blur(14px);
@@ -2073,7 +2632,7 @@
         .side-panel-head .icon-btn {
             width: 30px;
             height: 30px;
-            border-radius: 8px;
+            border-radius: var(--radius-sm);
         }
 
         .side-panel-rail {
@@ -2109,12 +2668,12 @@
 
         .folder-panel {
             padding: 0;
-            border-radius: 0 15px 15px 0;
+            border-radius: 0 var(--radius-md) var(--radius-md) 0;
         }
 
         .filter-sidebar {
             padding: 0;
-            border-radius: 15px 0 0 15px;
+            border-radius: var(--radius-md) 0 0 var(--radius-md);
         }
 
         /* 棋盘面板：todo 里 board-panel 本身不是卡片 */
@@ -2147,7 +2706,7 @@
             border: 1px solid var(--line);
             border-radius: 999px;
             color: var(--muted);
-            background: rgba(255, 255, 255, 0.75);
+            background: var(--glass-soft);
             font-size: 0.7rem;
             font-weight: 700;
         }
@@ -2160,14 +2719,14 @@
         .board-new-btn {
             width: 38px;
             height: 38px;
-            border-radius: 11px;
-            background: linear-gradient(180deg, #268d5a, #187347);
-            box-shadow: 0 6px 14px rgba(31, 122, 77, 0.18);
+            border-radius: var(--radius-sm);
+            background: linear-gradient(180deg, var(--accent-grad-a), var(--accent-grad-b));
+            box-shadow: 0 6px 14px rgba(var(--green-rgb), 0.18);
         }
 
         .board-new-btn:hover {
             transform: translateY(-1px);
-            box-shadow: 0 9px 18px rgba(31, 122, 77, 0.23);
+            box-shadow: 0 9px 18px rgba(var(--green-rgb), 0.23);
         }
 
         .grid-wrap {
@@ -2209,7 +2768,7 @@
         }
 
         .memo-card:hover {
-            border-color: #cddacf;
+            border-color: var(--line-info);
             box-shadow: var(--shadow-md);
             transform: translateY(-3px);
         }
@@ -2262,6 +2821,141 @@
             font-size: 0.7rem;
         }
 
+        /* 列表视图：一行一篇，不按分组分区，分组信息落在每行的标签上 */
+        .memo-layout-btn .layout-icon-grid {
+            display: none;
+        }
+
+        .memo-layout-btn .layout-icon-list {
+            display: block;
+        }
+
+        .memo-layout-btn.is-list .layout-icon-grid {
+            display: block;
+        }
+
+        .memo-layout-btn.is-list .layout-icon-list {
+            display: none;
+        }
+
+        .memo-grid.is-list {
+            gap: 8px;
+        }
+
+        .memo-row {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            min-height: 58px;
+            padding: 9px 14px;
+            border: 1px solid var(--line);
+            border-radius: var(--radius-md);
+            background: var(--surface);
+            cursor: pointer;
+            transition: border-color 0.16s ease, background 0.16s ease;
+        }
+
+        .memo-row:hover {
+            border-color: var(--line-strong);
+            background: var(--surface-soft);
+        }
+
+        .memo-row:focus-visible {
+            outline: 3px solid var(--focus-ring);
+            outline-offset: 1px;
+        }
+
+        .memo-row-main {
+            flex: 1;
+            min-width: 0;
+            display: flex;
+            flex-direction: column;
+            gap: 3px;
+        }
+
+        .memo-row-title {
+            margin: 0;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+            font-size: 0.9rem;
+            font-weight: 750;
+            line-height: 1.45;
+        }
+
+        .memo-row-snippet {
+            margin: 0;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+            color: var(--muted);
+            font-size: 0.76rem;
+            line-height: 1.5;
+        }
+
+        .memo-row-folder {
+            flex-shrink: 0;
+            max-width: 158px;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+            padding: 2px 8px;
+            border-radius: 999px;
+            background: var(--green-soft);
+            color: var(--green-strong);
+            font-size: 0.68rem;
+            font-weight: 750;
+        }
+
+        .memo-row-folder.is-empty {
+            background: var(--surface-muted);
+            color: var(--muted);
+        }
+
+        .memo-row-words,
+        .memo-row-time {
+            flex-shrink: 0;
+            color: var(--muted);
+            font-size: 0.72rem;
+            white-space: nowrap;
+        }
+
+        .memo-row-time {
+            min-width: 82px;
+            text-align: right;
+        }
+
+        .memo-row-menu {
+            flex-shrink: 0;
+            display: flex;
+            gap: 1px;
+            opacity: 0;
+            transition: opacity 0.16s ease;
+        }
+
+        .memo-row:hover .memo-row-menu,
+        .memo-row:focus-within .memo-row-menu {
+            opacity: 1;
+        }
+
+        .memo-row-menu .icon-btn {
+            width: 28px;
+            height: 28px;
+            border-radius: var(--radius-sm);
+        }
+
+        .memo-row-menu .icon-btn:hover {
+            color: var(--green-strong);
+            border-color: var(--line-accent);
+            background: var(--green-soft);
+        }
+
+        .memo-row-menu .icon-btn.delete:hover {
+            color: var(--red);
+            border-color: var(--line-danger-soft);
+            background: var(--red-soft);
+        }
+
         /* 分页条沿用 todo 数值 */
         .pagination-bar {
             display: flex;
@@ -2298,7 +2992,7 @@
             display: grid;
             place-items: center;
             border: 1px solid transparent;
-            border-radius: 9px;
+            border-radius: var(--radius-sm);
             background: transparent;
             color: var(--muted);
             font-size: 0.76rem;
@@ -2314,7 +3008,7 @@
         .page-btn.is-active,
         .page-btn.active {
             color: var(--green-strong);
-            border-color: #bcd9c6;
+            border-color: var(--line-accent-edge);
             background: var(--green-soft);
         }
 
@@ -2331,8 +3025,8 @@
             margin-bottom: 0;
             padding: 10px;
             border: 1px solid var(--line);
-            border-radius: 12px;
-            background: rgba(255, 255, 255, 0.72);
+            border-radius: var(--radius-md);
+            background: var(--veil);
         }
 
         .sidebar-module-head {
@@ -2352,8 +3046,8 @@
             height: 40px;
             padding: 0 38px 0 38px;
             border: 1px solid var(--line-strong);
-            border-radius: 11px;
-            background: #fff;
+            border-radius: var(--radius-sm);
+            background: var(--surface-raised);
             position: relative;
         }
 
@@ -2397,9 +3091,9 @@
 
         .memo-filter-row .memo-select {
             height: 39px;
-            border-radius: 10px;
+            border-radius: var(--radius-sm);
             border-color: var(--line-strong);
-            background: #fff;
+            background: var(--surface-raised);
             font-size: 0.82rem;
         }
 
@@ -2456,7 +3150,7 @@
             display: grid;
             place-items: center;
             border: 0;
-            border-radius: 8px;
+            border-radius: 6px;
             color: var(--muted);
             background: transparent;
             cursor: pointer;
@@ -2492,29 +3186,29 @@
             align-items: center;
             justify-content: center;
             gap: 1px;
-            border-radius: 7px;
+            border-radius: 6px;
             font-size: 0.64rem;
             font-weight: 650;
         }
 
         .calendar-day:hover {
-            border-color: #c7dfd1;
-            background: #f1f9f4;
+            border-color: var(--line-accent-pale);
+            background: var(--surface-pale);
         }
 
         .calendar-day.is-outside {
-            color: #b1bdb5;
+            color: var(--faint);
         }
 
         .calendar-day.is-today {
-            border-color: #bcd9c6;
+            border-color: var(--line-accent-edge);
         }
 
         .calendar-day.is-selected {
-            color: #fff;
+            color: var(--on-accent);
             border-color: var(--green);
             background: var(--green);
-            box-shadow: 0 2px 7px rgba(31, 122, 77, 0.2);
+            box-shadow: 0 2px 7px rgba(var(--green-rgb), 0.2);
         }
 
         .cal-count {
@@ -2525,8 +3219,8 @@
             align-items: center;
             justify-content: center;
             border-radius: 999px;
-            color: #337a50;
-            background: #e8f4ec;
+            color: var(--green-ink);
+            background: var(--green-soft);
             font-size: 0.49rem;
             font-weight: 750;
             line-height: 1;
@@ -2534,8 +3228,8 @@
         }
 
         .calendar-day.is-selected .cal-count {
-            color: #fff;
-            background: rgba(255, 255, 255, 0.24);
+            color: var(--on-accent);
+            background: var(--veil-soft);
         }
 
         .calendar-day.is-outside .cal-count {
@@ -2550,8 +3244,8 @@
 
         .stats-mini {
             padding: 7px 8px;
-            border-radius: 8px;
-            background: #fff;
+            border-radius: var(--radius-md);
+            background: var(--surface-raised);
         }
 
         .stats-mini span {
@@ -2593,7 +3287,7 @@
             height: 6px;
             overflow: hidden;
             border-radius: 999px;
-            background: #edf2ee;
+            background: var(--surface-muted);
         }
 
         .bar-fill {
@@ -2640,7 +3334,7 @@
         .folder-select-btn svg {
             width: 15px;
             height: 15px;
-            color: var(--folder-color, #708379);
+            color: var(--folder-color, var(--muted-firm));
         }
 
         .folder-add-child-btn,
@@ -2680,8 +3374,8 @@
         /* 中间分区（todo sidebar-workspace 叠加后的最终值） */
         .folder-section {
             padding: 10px;
-            border-radius: 13px;
-            background: rgba(255, 255, 255, 0.55);
+            border-radius: var(--radius-md);
+            background: var(--glass-soft);
         }
 
         .folder-section-header {
@@ -2771,8 +3465,8 @@
                 width: min(310px, 88vw);
                 height: auto;
                 max-height: none;
-                border-radius: 0 16px 16px 0;
-                box-shadow: 0 20px 60px rgba(7, 24, 14, 0.26);
+                border-radius: 0 var(--radius-md) var(--radius-md) 0;
+                box-shadow: 0 20px 60px rgba(var(--shadow-rgb), 0.26);
                 transform: translateX(-102%);
                 transition: transform 0.3s cubic-bezier(0.22, 1, 0.36, 1);
             }
@@ -2784,7 +3478,7 @@
             .filter-sidebar {
                 right: 0;
                 width: min(330px, 92vw);
-                border-radius: 16px 0 0 16px;
+                border-radius: var(--radius-md) 0 0 var(--radius-md);
                 transform: translateX(102%);
             }
 
@@ -2819,6 +3513,10 @@
                 width: 100%;
             }
 
+            .memo-row-words {
+                display: none;
+            }
+
             .panel-backdrop {
                 display: none;
             }
@@ -2828,7 +3526,7 @@
                 inset: 0;
                 z-index: 120;
                 display: block;
-                background: rgba(9, 27, 16, 0.38);
+                background: var(--scrim-soft);
                 -webkit-backdrop-filter: blur(3px);
                 backdrop-filter: blur(3px);
             }
@@ -2846,6 +3544,19 @@
 
             .folder-section-grid {
                 grid-template-columns: 1fr;
+            }
+
+            .memo-row {
+                gap: 8px;
+                padding: 9px 11px;
+            }
+
+            .memo-row-folder {
+                display: none;
+            }
+
+            .memo-row-time {
+                min-width: 0;
             }
         }
 
@@ -2897,6 +3608,13 @@
                             <div class="user-popover-meta">
                                 <div class="user-popover-meta-row"><span>账号状态</span><strong id="popoverStatus">—</strong></div>
                                 <div class="user-popover-meta-row"><span>最近登录</span><strong id="popoverLastLogin">—</strong></div>
+                                <div class="user-popover-meta-row">
+                                    <span>深色模式</span>
+                                    <label class="switch" title="切换浅色与深色配色">
+                                        <input type="checkbox" data-theme-toggle>
+                                        <span></span>
+                                    </label>
+                                </div>
                                 <div class="user-popover-meta-row">
                                     <span>页面桌宠</span>
                                     <label class="switch" title="显示或隐藏所有页面的桌宠">
@@ -2978,6 +3696,10 @@
                             <div class="board-head-actions">
                                 <button class="icon-btn mobile-side-toggle" id="mobileFilterOpenBtn" type="button" title="打开筛选" aria-label="打开筛选">
                                     <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><line x1="4" y1="6" x2="20" y2="6"></line><line x1="7" y1="12" x2="17" y2="12"></line><line x1="10" y1="18" x2="14" y2="18"></line></svg>
+                                </button>
+                                <button class="icon-btn memo-layout-btn" id="memoLayoutBtn" type="button" title="切换为列表显示" aria-label="切换为列表显示" aria-pressed="false">
+                                    <svg class="layout-icon-grid" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="3.5" width="7" height="7" rx="1.6"></rect><rect x="13.5" y="3.5" width="7" height="7" rx="1.6"></rect><rect x="3.5" y="13.5" width="7" height="7" rx="1.6"></rect><rect x="13.5" y="13.5" width="7" height="7" rx="1.6"></rect></svg>
+                                    <svg class="layout-icon-list" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="9" y1="6" x2="20" y2="6"></line><line x1="9" y1="12" x2="20" y2="12"></line><line x1="9" y1="18" x2="20" y2="18"></line><line x1="4" y1="6" x2="4.01" y2="6"></line><line x1="4" y1="12" x2="4.01" y2="12"></line><line x1="4" y1="18" x2="4.01" y2="18"></line></svg>
                                 </button>
                                 <button class="board-new-btn" id="newMemoBtn" type="button" title="新建备忘录" aria-label="新建备忘录">
                                     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
@@ -3098,24 +3820,75 @@
             <header class="memo-editor-head">
                 <input class="memo-title-input" id="memoTitle" type="text" maxlength="200" placeholder="备忘录标题" aria-label="备忘录标题">
                 <div class="memo-editor-actions">
-                    <select class="memo-folder-select" id="memoFolderSelect" aria-label="所在分组"></select>
-                    <div class="memo-mode-switch" role="group" aria-label="视图模式">
-                        <button type="button" data-memo-mode="edit">编辑</button>
-                        <button type="button" data-memo-mode="split">分屏</button>
-                        <button type="button" data-memo-mode="preview">预览</button>
+                    <!-- 视图组：都是"怎么看"的开关，字号支持下拉选档与手动填入 -->
+                    <div class="memo-btn-group is-view">
+                        <div class="memo-mode-switch" role="group" aria-label="视图模式">
+                            <button type="button" data-memo-mode="edit">编辑</button>
+                            <button type="button" data-memo-mode="split">分屏</button>
+                            <button type="button" data-memo-mode="preview">预览</button>
+                        </div>
+                        <select class="memo-ctl-select memo-font-select" id="memoFontSelect" aria-label="正文字体" title="正文字体"></select>
+                        <div class="memo-font-size-group">
+                            <select class="memo-ctl-select memo-font-size-select" id="memoFontSizeSelect" aria-label="正文字号" title="正文字号"></select>
+                            <input class="memo-ctl-input memo-font-size-input" id="memoFontSizeInput" type="number" min="12" max="40" step="1" aria-label="手动输入字号" title="手动输入字号">
+                        </div>
                     </div>
-                    <span class="memo-save-state" id="memoSaveState"></span>
-                    <button class="memo-action-btn" id="memoImportBtn" type="button" title="导入 .md 文件（Ctrl+Shift+O）">导入</button>
-                    <button class="memo-action-btn" id="memoExportBtn" type="button" title="导出为 .md 文件">导出</button>
-                    <button class="memo-action-btn" id="memoShortcutsBtn" type="button" title="快捷键（Ctrl+/）" aria-label="快捷键">?</button>
-                    <button class="memo-action-btn is-danger" id="memoDeleteBtn" type="button" title="删除备忘录">删除</button>
-                    <button class="memo-action-btn" id="closeMemoEditorBtn" type="button" title="关闭" aria-label="关闭">✕</button>
+                    <span class="memo-action-sep is-view-sep" aria-hidden="true"></span>
+                    <!-- 文件组：都是"这篇的去向"，各配一色 -->
+                    <div class="memo-btn-group">
+                        <button class="memo-action-btn is-import" id="memoImportBtn" type="button" title="导入 .md 文件（Ctrl+Shift+O）">导入</button>
+                        <button class="memo-action-btn is-export" id="memoExportBtn" type="button" title="导出为 .md 文件">导出</button>
+                        <button class="memo-action-btn is-danger" id="memoDeleteBtn" type="button" title="删除备忘录">删除</button>
+                    </div>
+                    <span class="memo-action-sep" aria-hidden="true"></span>
+                    <!-- 符号组：只有图标，不带文字 -->
+                    <div class="memo-btn-group is-icons">
+                        <button class="memo-icon-btn" id="memoFindBtn" type="button" title="查找（Ctrl+F）" aria-label="查找">
+                            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><line x1="16.6" y1="16.6" x2="21" y2="21"></line></svg>
+                        </button>
+                        <button class="memo-icon-btn" id="memoShortcutsBtn" type="button" title="快捷键（Ctrl+/）" aria-label="快捷键">?</button>
+                        <button class="memo-icon-btn" id="closeMemoEditorBtn" type="button" title="关闭" aria-label="关闭">✕</button>
+                    </div>
                 </div>
             </header>
-            <div class="memo-meta" id="memoMeta"></div>
-            <div class="memo-editor-body">
-                <div class="memo-md-container" id="memoMdContainer"></div>
+            <div class="memo-editor-status">
+                <div class="memo-meta" id="memoMeta"></div>
+                <span class="memo-save-state" id="memoSaveState"></span>
+                <!-- 只有 PDF 用这枚：Markdown 的全屏按钮在正文上方那排工具栏里 -->
+                <button class="memo-icon-btn memo-status-fullscreen" id="memoFullscreenBtn" type="button" title="全屏预览（Ctrl+Shift+F）" aria-label="全屏">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9V4h5"></path><path d="M20 9V4h-5"></path><path d="M4 15v5h5"></path><path d="M20 15v5h-5"></path></svg>
+                </button>
             </div>
+            <div class="memo-editor-body">
+                <!-- 文档内查找：Ctrl+F 唤起，编辑与预览态都能用（PDF 用查看器自带的查找） -->
+                <div class="memo-find" id="memoFindBar" role="search">
+                    <div class="memo-find-field">
+                        <input class="memo-find-input" id="memoFindInput" type="text" placeholder="查找" aria-label="查找内容" autocomplete="off" spellcheck="false">
+                        <div class="memo-find-flags" role="group" aria-label="匹配方式">
+                            <button class="memo-find-flag" id="memoFindCaseBtn" type="button" title="区分大小写（Alt+C）" aria-label="区分大小写" aria-pressed="false">Aa</button>
+                            <button class="memo-find-flag" id="memoFindWordBtn" type="button" title="全词匹配（Alt+W）" aria-label="全词匹配" aria-pressed="false">ab</button>
+                            <button class="memo-find-flag" id="memoFindRegexBtn" type="button" title="正则表达式（Alt+R）" aria-label="正则表达式" aria-pressed="false">.*</button>
+                        </div>
+                    </div>
+                    <span class="memo-find-count" id="memoFindCount" role="status" aria-live="polite"></span>
+                    <div class="memo-find-ops">
+                        <button class="memo-find-op" id="memoFindPrevBtn" type="button" title="上一处（Shift+Enter）" aria-label="上一处">↑</button>
+                        <button class="memo-find-op" id="memoFindNextBtn" type="button" title="下一处（Enter）" aria-label="下一处">↓</button>
+                        <button class="memo-find-op" id="memoFindCloseBtn" type="button" title="关闭查找（Esc）" aria-label="关闭查找">✕</button>
+                    </div>
+                </div>
+                <div class="memo-md-container" id="memoMdContainer"></div>
+                <div class="memo-pdf-viewer" id="memoPdfViewer">
+                    <iframe class="memo-pdf-frame" id="memoPdfFrame" title="PDF 预览"></iframe>
+                    <p class="memo-pdf-hint" id="memoPdfHint"></p>
+                </div>
+            </div>
+            <button class="memo-editor-nav is-prev" id="memoPrevBtn" type="button" title="上一篇" aria-label="上一篇">
+                <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 18 9 12 15 6"></polyline></svg>
+            </button>
+            <button class="memo-editor-nav is-next" id="memoNextBtn" type="button" title="下一篇" aria-label="下一篇">
+                <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 18 15 12 9 6"></polyline></svg>
+            </button>
         </div>
     </div>
 
@@ -3153,6 +3926,11 @@
                 <div class="shortcut-row"><span>立即保存</span><kbd>Ctrl + S</kbd></div>
                 <div class="shortcut-row"><span>导入 .md</span><kbd>Ctrl + Shift + O</kbd></div>
                 <div class="shortcut-row"><span>快捷键面板</span><kbd>Ctrl + /</kbd></div>
+                <div class="shortcut-row"><span>编辑 / 分屏 / 预览 轮换</span><kbd>Alt + V</kbd></div>
+                <div class="shortcut-row"><span>全屏预览</span><kbd>Ctrl + Shift + F</kbd></div>
+                <div class="shortcut-row"><span>文档内查找</span><kbd>Ctrl + F</kbd></div>
+                <div class="shortcut-row"><span>查找下一处 / 上一处</span><kbd>Enter / Shift + Enter</kbd></div>
+                <div class="shortcut-row"><span>大小写 / 全词 / 正则</span><kbd>Alt + C / Alt + W / Alt + R</kbd></div>
                 <div class="shortcut-row"><span>关闭编辑器</span><kbd>Esc</kbd></div>
             </section>
         </div>
@@ -3179,6 +3957,18 @@
                         <select class="memo-select" id="memoCreateFolder" style="width: 100%; height: 36px;">
                             <option value="">未分组</option>
                         </select>
+                    </div>
+                    <div class="field">
+                        <span class="field-label">类型</span>
+                        <div class="memo-mode-switch" role="group" aria-label="备忘录类型">
+                            <button type="button" class="is-active" data-memo-create-kind="md">Markdown</button>
+                            <button type="button" data-memo-create-kind="pdf">PDF</button>
+                        </div>
+                    </div>
+                    <div class="field hidden" id="memoCreatePdfField">
+                        <label class="field-label" for="memoCreatePdfFile">PDF 文件</label>
+                        <input class="text-input memo-file-input" id="memoCreatePdfFile" type="file" accept="application/pdf,.pdf">
+                        <p class="memo-file-hint">PDF 备忘录只读预览，不限文件大小；标题留空时取文件名。</p>
                     </div>
                     <div class="form-error hidden" id="memoCreateError"></div>
                 </div>
@@ -3258,7 +4048,7 @@
 
     <script src="/pages/assets/vendor/md-editor-v3.bundle.js"></script>
     <script src="/pages/assets/js/auth-client.js"></script>
-    <script src="/pages/assets/js/memo.js?v=20261201l"></script>
+    <script src="/pages/assets/js/memo.js?v=20261204k"></script>
     <script src="/pages/assets/js/pet-widget.js"></script>
     <script src="/pages/assets/js/pet-preference.js"></script>
 </body>
