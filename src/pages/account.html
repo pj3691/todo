@@ -4,7 +4,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <meta name="color-scheme" content="light">
+    <meta name="color-scheme" content="light dark">
     <title>账号管理 · GitStatus</title>
     <script>
         // 桌面端（Electron）标记：供 components.css 关闭大面积背景模糊，避免软件合成掉帧
@@ -12,6 +12,19 @@
             document.documentElement.classList.add("desktop-app");
         }
     </script>
+    <script>
+        // 主题首帧定型：先按已存偏好或系统深浅设好 html[data-theme]，避免刷新时闪白
+        (function () {
+            try {
+                var saved = localStorage.getItem("gitstatus_theme_v1");
+                document.documentElement.dataset.theme = saved === "light" || saved === "dark" ? saved
+                    : (window.matchMedia && matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+            } catch (error) {
+                document.documentElement.dataset.theme = "light";
+            }
+        })();
+    </script>
+    <script src="/pages/assets/js/theme.js"></script>
     <link rel="stylesheet" href="/pages/assets/styles/theme.css">
     <link rel="stylesheet" href="/pages/assets/styles/components.css">
     <link rel="stylesheet" href="/pages/assets/styles/pet-widget.css">
@@ -152,9 +165,9 @@
             gap: 8px;
             margin-bottom: 12px;
             padding: 10px 12px;
-            border: 1px solid #cfe3d6;
+            border: 1px solid var(--line-accent-soft);
             border-radius: 10px;
-            background: #f2f9f4;
+            background: var(--surface-pale);
             font-size: 0.78rem;
             color: var(--text-soft);
         }
@@ -163,7 +176,7 @@
             flex: 1 1 260px;
             padding: 4px 8px;
             border-radius: 6px;
-            background: #fff;
+            background: var(--surface-raised);
             font-family: var(--mono);
             font-size: 0.74rem;
             word-break: break-all;
@@ -207,8 +220,8 @@
         }
 
         .migration-chip.is-total {
-            border-color: #cfe3d6;
-            background: #f2f9f4;
+            border-color: var(--line-accent-soft);
+            background: var(--surface-pale);
         }
 
         .migration-actions {
@@ -244,13 +257,13 @@
         }
 
         .migration-status.is-ok {
-            border-color: #cfe3d6;
-            background: #f2f9f4;
+            border-color: var(--line-accent-soft);
+            background: var(--surface-pale);
             color: var(--green-strong);
         }
 
         .migration-status.is-error {
-            border-color: #f3c9c4;
+            border-color: var(--line-danger);
             background: var(--red-soft);
             color: var(--red);
         }
@@ -302,6 +315,13 @@
                         <div class="user-popover-meta">
                             <div class="user-popover-meta-row"><span>账号状态</span><strong id="popoverStatus">—</strong></div>
                             <div class="user-popover-meta-row"><span>最近登录</span><strong id="popoverLastLogin">—</strong></div>
+                            <div class="user-popover-meta-row">
+                                <span>深色模式</span>
+                                <label class="switch" title="切换浅色与深色配色">
+                                    <input type="checkbox" data-theme-toggle>
+                                    <span></span>
+                                </label>
+                            </div>
                                                         <div class="user-popover-meta-row">
                                                             <span>页面桌宠</span>
                                                             <label class="switch" title="显示或隐藏所有页面的桌宠">

@@ -4,8 +4,21 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <meta name="color-scheme" content="light">
+    <meta name="color-scheme" content="light dark">
     <title>数据共享 · GitStatus</title>
+    <script>
+        // 主题首帧定型：先按已存偏好或系统深浅设好 html[data-theme]，避免刷新时闪白
+        (function () {
+            try {
+                var saved = localStorage.getItem("gitstatus_theme_v1");
+                document.documentElement.dataset.theme = saved === "light" || saved === "dark" ? saved
+                    : (window.matchMedia && matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+            } catch (error) {
+                document.documentElement.dataset.theme = "light";
+            }
+        })();
+    </script>
+    <script src="/pages/assets/js/theme.js"></script>
     <link rel="stylesheet" href="/pages/assets/styles/theme.css">
     <link rel="stylesheet" href="/pages/assets/styles/components.css">
     <link rel="stylesheet" href="/pages/assets/styles/pet-widget.css">
@@ -208,6 +221,13 @@
                         <div class="user-popover-meta">
                             <div class="user-popover-meta-row"><span>账号状态</span><strong id="popoverStatus">—</strong></div>
                             <div class="user-popover-meta-row"><span>最近登录</span><strong id="popoverLastLogin">—</strong></div>
+                            <div class="user-popover-meta-row">
+                                <span>深色模式</span>
+                                <label class="switch" title="切换浅色与深色配色">
+                                    <input type="checkbox" data-theme-toggle>
+                                    <span></span>
+                                </label>
+                            </div>
                                                         <div class="user-popover-meta-row">
                                                             <span>页面桌宠</span>
                                                             <label class="switch" title="显示或隐藏所有页面的桌宠">

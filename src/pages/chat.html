@@ -4,7 +4,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <meta name="color-scheme" content="light">
+    <meta name="color-scheme" content="light dark">
     <title>AI 助手 · GitStatus</title>
     <script>
         // 桌面端（Electron）标记：供 components.css 及本页样式关闭背景模糊，避免软件合成掉帧
@@ -12,6 +12,19 @@
             document.documentElement.classList.add("desktop-app");
         }
     </script>
+    <script>
+        // 主题首帧定型：先按已存偏好或系统深浅设好 html[data-theme]，避免刷新时闪白
+        (function () {
+            try {
+                var saved = localStorage.getItem("gitstatus_theme_v1");
+                document.documentElement.dataset.theme = saved === "light" || saved === "dark" ? saved
+                    : (window.matchMedia && matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+            } catch (error) {
+                document.documentElement.dataset.theme = "light";
+            }
+        })();
+    </script>
+    <script src="/pages/assets/js/theme.js"></script>
     <link rel="stylesheet" href="/pages/assets/styles/theme.css">
     <link rel="stylesheet" href="/pages/assets/styles/components.css">
     <link rel="stylesheet" href="/pages/assets/styles/chat.css">
@@ -45,6 +58,15 @@
 
             <div class="topbar-actions">
                 <span class="chat-user" id="chatUser">加载中…</span>
+                <button class="icon-btn theme-btn" id="themeToggleBtn" type="button" data-theme-toggle-btn title="切换深色模式" aria-label="切换深色模式" aria-pressed="false">
+                    <svg class="theme-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path class="theme-icon-moon" d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"></path>
+                        <g class="theme-icon-sun">
+                            <circle cx="12" cy="12" r="4"></circle>
+                            <path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"></path>
+                        </g>
+                    </svg>
+                </button>
                 <button class="icon-btn hidden" id="toolsBtn" type="button" title="助手工具" aria-label="助手工具">
                     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                         <line x1="4" y1="21" x2="4" y2="14"></line>

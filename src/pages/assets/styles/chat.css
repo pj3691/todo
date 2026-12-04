@@ -269,7 +269,7 @@ body.chat-body {
     flex: none;
     margin: 10px 16px 0;
     padding: 8px 12px;
-    border: 1px solid #f0dcb4;
+    border: 1px solid var(--amber-tint);
     border-radius: var(--radius-sm);
     background: var(--amber-soft);
     color: var(--amber);
@@ -280,13 +280,13 @@ body.chat-body {
 .chat-notice code {
     padding: 1px 4px;
     border-radius: 4px;
-    background: rgba(255, 255, 255, 0.7);
+    background: var(--glass-soft);
     font-family: var(--mono);
     font-size: 0.74rem;
 }
 
 .chat-notice.is-error {
-    border-color: #f3c9c4;
+    border-color: var(--line-danger);
     background: var(--red-soft);
     color: var(--red);
 }
@@ -385,7 +385,7 @@ body.chat-body {
 .msg.is-user .msg-bubble {
     border-color: var(--green);
     background: var(--green);
-    color: #fff;
+    color: var(--on-accent);
 }
 
 .msg-bubble.is-pending::after {
@@ -476,7 +476,7 @@ body.chat-body {
 .msg-bubble.md a {
     color: var(--green-strong);
     text-decoration: none;
-    border-bottom: 1px solid rgba(31, 122, 77, 0.35);
+    border-bottom: 1px solid rgba(var(--green-rgb), 0.35);
 }
 
 .msg-bubble.md a:hover {
@@ -501,7 +501,7 @@ body.chat-body {
     overflow-x: auto;
     border: 1px solid var(--line);
     border-radius: 10px;
-    background: #f6f9f7;
+    background: var(--surface-inset);
 }
 
 .msg-bubble.md pre code {
@@ -564,15 +564,15 @@ body.chat-body {
 
 .confirm-card {
     padding: 10px 12px;
-    border: 1px solid #f0d9a8;
+    border: 1px solid var(--amber-edge);
     border-radius: 10px;
     background: var(--amber-soft);
     font-size: 0.75rem;
 }
 
 .confirm-card.is-pending {
-    border-color: #e8c47a;
-    box-shadow: 0 0 0 3px rgba(232, 196, 122, 0.16);
+    border-color: var(--amber-mid);
+    box-shadow: 0 0 0 3px var(--amber-glow);
 }
 
 .confirm-head {
@@ -598,7 +598,7 @@ body.chat-body {
     margin: 0 0 8px;
     padding: 8px 10px;
     border-radius: 8px;
-    background: rgba(255, 255, 255, 0.72);
+    background: var(--veil);
     color: var(--text);
     font-family: var(--mono);
     font-size: 0.72rem;
@@ -771,7 +771,7 @@ body.chat-body {
 
 .chat-composer textarea:focus {
     border-color: var(--green);
-    box-shadow: 0 0 0 3px rgba(31, 122, 77, 0.12);
+    box-shadow: 0 0 0 3px rgba(var(--green-rgb), 0.12);
 }
 
 .chat-composer textarea:disabled {
@@ -795,7 +795,7 @@ body.chat-body {
 
 .chat-send {
     background: var(--green);
-    color: #fff;
+    color: var(--on-accent);
 }
 
 .chat-send:hover:not(:disabled) {
@@ -912,7 +912,7 @@ body.chat-body {
 }
 
 .chat-chip.is-error {
-    border-color: #f3c9c4;
+    border-color: var(--line-danger);
     background: var(--red-soft);
     color: var(--red);
 }
@@ -930,7 +930,7 @@ body.chat-body {
     place-items: center;
     border: 2px dashed var(--green);
     border-radius: var(--radius-md);
-    background: rgba(232, 245, 237, 0.94);
+    background: var(--drop-mask);
     color: var(--green-strong);
     font-size: 0.9rem;
     font-weight: 700;
@@ -959,7 +959,7 @@ body.chat-body {
     align-items: center;
     justify-content: center;
     padding: 20px;
-    background: rgba(18, 32, 23, 0.42);
+    background: var(--scrim-mid);
     backdrop-filter: blur(2px);
 }
 
@@ -968,7 +968,7 @@ body.chat-body {
 .desktop-app .llm-modal {
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
-    background: rgba(18, 32, 23, 0.56);
+    background: var(--scrim);
 }
 
 .llm-dialog {
@@ -1064,7 +1064,7 @@ body.chat-body {
 
 .llm-field input:focus {
     border-color: var(--green);
-    box-shadow: 0 0 0 3px rgba(31, 122, 77, 0.12);
+    box-shadow: 0 0 0 3px rgba(var(--green-rgb), 0.12);
 }
 
 .llm-field small {
@@ -1088,13 +1088,13 @@ body.chat-body {
 }
 
 .llm-feedback.is-ok {
-    border: 1px solid #cfe3d6;
-    background: #f2f9f4;
+    border: 1px solid var(--line-accent-soft);
+    background: var(--surface-pale);
     color: var(--green);
 }
 
 .llm-feedback.is-error {
-    border: 1px solid #f3c9c4;
+    border: 1px solid var(--line-danger);
     background: var(--red-soft);
     color: var(--red);
 }
@@ -1256,8 +1256,8 @@ body.chat-body {
 }
 
 .tool-row:hover {
-    border-color: #cfe3d6;
-    background: #fbfefc;
+    border-color: var(--line-accent-soft);
+    background: var(--surface-raised);
 }
 
 .tool-row input {

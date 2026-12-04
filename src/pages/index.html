@@ -4,8 +4,22 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
+    <meta name="color-scheme" content="light dark">
     <title>Git 全景洞察 | 热力图 + 统计曲线 + 分页记录</title>
     <!-- 共享主题与组件样式（本地文件，零网络依赖） -->
+    <script>
+        // 主题首帧定型：先按已存偏好或系统深浅设好 html[data-theme]，避免刷新时闪白
+        (function () {
+            try {
+                var saved = localStorage.getItem("gitstatus_theme_v1");
+                document.documentElement.dataset.theme = saved === "light" || saved === "dark" ? saved
+                    : (window.matchMedia && matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+            } catch (error) {
+                document.documentElement.dataset.theme = "light";
+            }
+        })();
+    </script>
+    <script src="/pages/assets/js/theme.js"></script>
     <link rel="stylesheet" href="/pages/assets/styles/theme.css">
     <link rel="stylesheet" href="/pages/assets/styles/components.css">
     <link rel="stylesheet" href="/pages/assets/styles/pet-widget.css">
@@ -42,7 +56,7 @@
         /* 头部：与 todo 页的面板视觉保持一致 */
         .dashboard-header {
             position: relative;
-            background: rgba(255, 255, 255, 0.96);
+            background: var(--glass-strong);
             border: 1px solid var(--line);
             border-radius: var(--radius-lg);
             box-shadow: var(--shadow-sm);
@@ -62,7 +76,7 @@
             font-size: 1.75rem;
             font-weight: 740;
             letter-spacing: -0.045em;
-            background: linear-gradient(135deg, #238c59, #145d3a);
+            background: linear-gradient(135deg, var(--brand-grad-a), var(--brand-grad-b));
             background-clip: text;
             -webkit-background-clip: text;
             color: transparent;
@@ -166,21 +180,21 @@
             border-radius: 11px;
             border: 1px solid var(--line-strong);
             padding: 8px 12px;
-            background: #fff;
+            background: var(--surface-raised);
             color: var(--text);
             font-size: 0.83rem;
             transition: border-color 0.16s ease, box-shadow 0.16s ease, background-color 0.16s ease;
         }
 
         .repo-input:hover {
-            border-color: #b8c8bc;
+            border-color: var(--green-glass);
         }
 
         .repo-input:focus {
             outline: none;
-            border-color: #73b38f;
-            box-shadow: 0 0 0 3px rgba(31, 122, 77, 0.11);
-            background: #fff;
+            border-color: var(--green-mid);
+            box-shadow: 0 0 0 3px rgba(var(--green-rgb), 0.11);
+            background: var(--surface-raised);
         }
 
         /* 按钮统一使用共享组件样式：.btn / .btn-primary / .btn-ghost */
@@ -195,11 +209,11 @@
         }
 
         .topbar {
-            background: rgba(250, 252, 250, 0.97);
+            background: var(--surface-glass-strong);
         }
 
         .card {
-            background: rgba(255, 255, 255, 0.96);
+            background: var(--glass-strong);
             margin-bottom: 22px;
         }
 
@@ -302,10 +316,10 @@
             border-radius: 10px;
             border: 1px solid var(--line-strong);
             padding: 8px 36px 8px 11px;
-            background-color: #fff;
+            background-color: var(--surface-raised);
             background-image:
-                linear-gradient(45deg, transparent 50%, #6c7d71 50%),
-                linear-gradient(135deg, #6c7d71 50%, transparent 50%);
+                linear-gradient(45deg, transparent 50%, var(--muted) 50%),
+                linear-gradient(135deg, var(--muted) 50%, transparent 50%);
             background-position:
                 calc(100% - 18px) calc(50% - 2px),
                 calc(100% - 12px) calc(50% - 2px);
@@ -323,7 +337,7 @@
         .year-selector:hover,
         #pageSizeSelect:hover,
         #dailyPageSizeSelect:hover {
-            border-color: #b8c8bc;
+            border-color: var(--green-glass);
             background-color: var(--surface-soft);
         }
 
@@ -333,9 +347,9 @@
         #pageSizeSelect:focus,
         #dailyPageSizeSelect:focus {
             outline: none;
-            border-color: #73b38f;
-            box-shadow: 0 0 0 3px rgba(31, 122, 77, 0.11);
-            background-color: #fff;
+            border-color: var(--green-mid);
+            box-shadow: 0 0 0 3px rgba(var(--green-rgb), 0.11);
+            background-color: var(--surface-raised);
         }
 
         select:disabled {
@@ -346,7 +360,7 @@
 
         select option {
             color: var(--text);
-            background: #fff;
+            background: var(--surface-raised);
         }
 
         /* 每日统计表格 */
@@ -391,7 +405,7 @@
             border: 1px solid var(--line-strong);
             border-radius: 10px;
             padding: 4px 10px;
-            background: #fff;
+            background: var(--surface-raised);
             color: var(--text);
             font-size: 0.76rem;
             transition: border-color 0.16s ease, box-shadow 0.16s ease;
@@ -408,14 +422,14 @@
 
         .commit-filters .file-filter-input:hover,
         .commit-filters .date-filter-input:hover {
-            border-color: #b8c8bc;
+            border-color: var(--green-glass);
         }
 
         .commit-filters .file-filter-input:focus,
         .commit-filters .date-filter-input:focus {
             outline: none;
-            border-color: #73b38f;
-            box-shadow: 0 0 0 3px rgba(31, 122, 77, 0.11);
+            border-color: var(--green-mid);
+            box-shadow: 0 0 0 3px rgba(var(--green-rgb), 0.11);
         }
 
         .commit-filters .filter-sep {
@@ -428,7 +442,7 @@
             border: 1px solid var(--line-strong);
             border-radius: 999px;
             padding: 4px 10px;
-            background: #fff;
+            background: var(--surface-raised);
             color: var(--muted);
             font-size: 0.72rem;
             line-height: 1.2;
@@ -437,14 +451,14 @@
         }
 
         .commit-filters .filter-quick-btn:hover {
-            border-color: #73b38f;
+            border-color: var(--green-mid);
             color: var(--green-strong);
         }
 
         .commit-filters .filter-quick-btn.active {
             border-color: var(--green-strong);
             background: var(--green-strong);
-            color: #fff;
+            color: var(--on-accent);
         }
 
         .filter-summary {
@@ -458,7 +472,7 @@
             border: 1px solid var(--line-strong);
             border-radius: 999px;
             padding: 4px 10px;
-            background: #fff;
+            background: var(--surface-raised);
             color: var(--red);
             font-size: 0.72rem;
             line-height: 1.2;
@@ -512,7 +526,7 @@
 
         .file-details-row td {
             padding: 0;
-            background: #f7faf7;
+            background: var(--surface-inset);
         }
 
         .file-details {
@@ -542,7 +556,7 @@
             padding: 6px 10px;
             border: 1px solid var(--line);
             border-radius: 8px;
-            background: #fff;
+            background: var(--surface-raised);
         }
 
         .file-name {
@@ -608,7 +622,7 @@
             padding: 10px 12px;
             border: 1px solid var(--line);
             border-radius: 10px;
-            background: #fff;
+            background: var(--surface-raised);
         }
 
         .contributor-name {
@@ -674,8 +688,8 @@
             z-index: 120;
             padding: 8px 16px;
             border-radius: 999px;
-            background: rgba(31, 35, 40, 0.9);
-            color: #fff;
+            background: var(--inverse-bg);
+            color: var(--inverse-fg);
             font-size: 0.76rem;
             opacity: 0;
             transform: translate(-50%, -6px);
@@ -776,7 +790,7 @@
             margin-left: 36px;
             margin-bottom: 8px;
             font-size: 0.7rem;
-            color: #57606a;
+            color: var(--text-dim);
             width: max-content;
         }
 
@@ -795,7 +809,7 @@
         .weekdays {
             display: grid;
             font-size: 0.65rem;
-            color: #57606a;
+            color: var(--text-dim);
             width: 28px;
             padding-right: 8px;
             text-align: right;
@@ -813,29 +827,35 @@
             width: 18px;
             height: 18px;
             border-radius: 3px;
-            background-color: #ebedf0;
             /* 只过渡 hover 真正用到的属性，避免全属性过渡带来的额外合成 */
             transition: transform 0.1s ease, box-shadow 0.1s ease;
             cursor: pointer;
         }
 
+        /* 提交密度五档走令牌：格子只写 data-heat，主题切换时由变量变色，无需重绘整年格子 */
+        .heatmap-cell[data-heat="0"] { background-color: var(--heat-0); }
+        .heatmap-cell[data-heat="1"] { background-color: var(--heat-1); }
+        .heatmap-cell[data-heat="2"] { background-color: var(--heat-2); }
+        .heatmap-cell[data-heat="3"] { background-color: var(--heat-3); }
+        .heatmap-cell[data-heat="4"] { background-color: var(--heat-4); }
+
         .heatmap-cell:hover {
             transform: scale(1.2);
-            box-shadow: 0 0 0 1px #1f2328;
+            box-shadow: 0 0 0 1px var(--text);
             z-index: 2;
         }
 
         /* 当前筛选到的日期：用描边标记，不改变格子底色分级 */
         .heatmap-cell.is-selected {
-            outline: 2px solid #1f7a4d;
+            outline: 2px solid var(--green);
             outline-offset: 1px;
         }
 
         .tooltip-heat {
             position: fixed;
             display: none;
-            background: #1f2328cc;
-            color: white;
+            background: var(--inverse-bg);
+            color: var(--inverse-fg);
             padding: 4px 8px;
             border-radius: 12px;
             font-size: 0.7rem;
@@ -847,7 +867,7 @@
         footer {
             text-align: center;
             font-size: 0.75rem;
-            color: #6e7781;
+            color: var(--text-dim);
             margin-top: 20px;
         }
 
@@ -922,7 +942,7 @@
             align-items: center;
             justify-content: center;
             padding: 24px;
-            background: rgba(9, 27, 16, 0.43);
+            background: var(--scrim);
             -webkit-backdrop-filter: blur(7px);
             backdrop-filter: blur(7px);
         }
@@ -934,7 +954,7 @@
         .login-card {
             width: min(400px, 100%);
             padding: 26px 24px;
-            border: 1px solid rgba(255, 255, 255, 0.7);
+            border: 1px solid var(--veil);
             border-radius: var(--radius-xl);
             background: var(--surface);
             box-shadow: var(--shadow-lg);
@@ -1040,6 +1060,13 @@
                         <div class="user-popover-meta">
                             <div class="user-popover-meta-row"><span>账号状态</span><strong id="popoverStatus">—</strong></div>
                             <div class="user-popover-meta-row"><span>最近登录</span><strong id="popoverLastLogin">—</strong></div>
+                            <div class="user-popover-meta-row">
+                                <span>深色模式</span>
+                                <label class="switch" title="切换浅色与深色配色">
+                                    <input type="checkbox" data-theme-toggle>
+                                    <span></span>
+                                </label>
+                            </div>
                                                         <div class="user-popover-meta-row">
                                                             <span>页面桌宠</span>
                                                             <label class="switch" title="显示或隐藏所有页面的桌宠">
@@ -1104,11 +1131,11 @@
                     <div class="heatmap-legend">
                         <span>少</span>
                         <div class="legend-colors">
-                            <div class="legend-color" style="background:#ebedf0"></div>
-                            <div class="legend-color" style="background:#9be9a8"></div>
-                            <div class="legend-color" style="background:#40c463"></div>
-                            <div class="legend-color" style="background:#30a14e"></div>
-                            <div class="legend-color" style="background:#216e39"></div>
+                            <div class="legend-color" style="background:var(--heat-0)"></div>
+                            <div class="legend-color" style="background:var(--heat-1)"></div>
+                            <div class="legend-color" style="background:var(--heat-2)"></div>
+                            <div class="legend-color" style="background:var(--heat-3)"></div>
+                            <div class="legend-color" style="background:var(--heat-4)"></div>
                         </div>
                         <span>多</span>
                     </div>
@@ -1122,7 +1149,7 @@
                         <div id="heatmapCells" class="heatmap-cells"></div>
                     </div>
                 </div>
-                <div style="font-size:0.7rem; text-align:center; margin-top:12px; color:#57606a;">
+                <div style="font-size:0.7rem; text-align:center; margin-top:12px; color:var(--text-dim);">
                     💡 每个格子代表一天，颜色深浅表示当日提交次数
                 </div>
             </div>
@@ -1578,6 +1605,24 @@
         let dailyCurrentPage = 1;
         let dailyPageSize = 15;
         const trendLineValueLimit = 15000;
+
+        // Chart.js 只吃真实色值，不认 var()，所以配色从 CSS 变量现取；
+        // 主题切换后必须重绘，否则画布会留着上一档的颜色（见 gitstatus:themechange）
+        function cssToken(name) {
+            return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+        }
+        function chartPalette() {
+            return {
+                ink: cssToken('--text-soft'),
+                muted: cssToken('--muted'),
+                grid: cssToken('--surface-muted'),
+                surface: cssToken('--surface-raised'),
+                add: cssToken('--green'),
+                addFill: `rgba(${cssToken('--green-rgb')}, 0.06)`,
+                del: cssToken('--red'),
+                delFill: `rgba(${cssToken('--red-rgb')}, 0.04)`
+            };
+        }
 
         // 辅助函数
         function getDateOnly(dateTimeStr) { return dateTimeStr.split(' ')[0]; }
@@ -2126,12 +2171,13 @@
             const pointStyle = dense
                 ? { pointRadius: 0, pointHoverRadius: 4 }
                 : { pointRadius: 2, pointHoverRadius: 5 };
+            const cp = chartPalette();
             trendChartInstance = new Chart(ctx, {
                 type: 'line',
                 data: {
                     labels, datasets: [
-                        { label: '新增代码行数 (+)', data: addData, borderColor: '#1f7a4d', backgroundColor: 'rgba(31,122,77,0.06)', borderWidth: 2.5, fill: true, tension: 0.2, ...pointStyle },
-                        { label: '删除代码行数 (-)', data: delData, borderColor: '#c9372c', backgroundColor: 'rgba(201,55,44,0.04)', borderWidth: 2.5, fill: true, tension: 0.2, ...pointStyle }
+                        { label: '新增代码行数 (+)', data: addData, borderColor: cp.add, backgroundColor: cp.addFill, borderWidth: 2.5, fill: true, tension: 0.2, ...pointStyle },
+                        { label: '删除代码行数 (-)', data: delData, borderColor: cp.del, backgroundColor: cp.delFill, borderWidth: 2.5, fill: true, tension: 0.2, ...pointStyle }
                     ]
                 },
                 options: {
@@ -2140,11 +2186,11 @@
                     // 首次出图不做动画，避免大历史在加载瞬间卡佳主线程
                     animation: false,
                     normalized: true,
-                    color: '#3f5145',
+                    color: cp.ink,
                     ...(dense ? { decimation: { enabled: true, algorithm: 'lttb', samples: 600 } } : {}),
                     plugins: {
                         tooltip: { mode: 'index', intersect: false },
-                        legend: { position: 'top', labels: { color: '#3f5145', usePointStyle: true } },
+                        legend: { position: 'top', labels: { color: cp.ink, usePointStyle: true } },
                         zoom: {
                             pan: {
                                 enabled: true,
@@ -2168,13 +2214,13 @@
                     scales: {
                         y: {
                             beginAtZero: true,
-                            title: { display: true, text: '代码行数', color: '#6c7d71' },
-                            grid: { color: '#eef3ef' },
-                            ticks: { color: '#6c7d71' }
+                            title: { display: true, text: '代码行数', color: cp.muted },
+                            grid: { color: cp.grid },
+                            ticks: { color: cp.muted }
                         },
                         x: {
                             grid: { display: false },
-                            ticks: { maxRotation: 35, autoSkip: true, color: '#6c7d71' }
+                            ticks: { maxRotation: 35, autoSkip: true, color: cp.muted }
                         }
                     }
                 }
@@ -2233,6 +2279,7 @@
                 : '<p>暂无贡献数据</p>';
             if (contributorsChartInstance) contributorsChartInstance.destroy();
             const ctx = canvas.getContext('2d');
+            const cp = chartPalette();
             contributorsChartInstance = new Chart(ctx, {
                 type: 'doughnut',
                 data: {
@@ -2242,7 +2289,7 @@
                         data: data.map((item) => item.commits),
                         backgroundColor: data.map((item, index) => CONTRIBUTOR_COLORS[index % CONTRIBUTOR_COLORS.length]),
                         borderWidth: 2,
-                        borderColor: '#fff'
+                        borderColor: cp.surface
                     }]
                 },
                 options: {
@@ -2253,7 +2300,7 @@
                     plugins: {
                         legend: {
                             position: 'right',
-                            labels: { color: '#3f5145', usePointStyle: true, boxWidth: 8 }
+                            labels: { color: cp.ink, usePointStyle: true, boxWidth: 8 }
                         },
                         tooltip: {
                             callbacks: {
@@ -2492,14 +2539,14 @@
             for (let i = 0; i < cells.length; i++) {
                 const cellData = cells[i];
                 const count = cellData.count;
-                // 颜色分级 (基于提交次数)
-                let bg = '#ebedf0';
-                if (count >= 1 && count <= 2) bg = '#9be9a8';
-                else if (count >= 3 && count <= 5) bg = '#40c463';
-                else if (count >= 6 && count <= 9) bg = '#30a14e';
-                else if (count >= 10) bg = '#216e39';
+                // 颜色分级 (基于提交次数)：只写档位，实际色值由 --heat-N 令牌给
+                let heat = 0;
+                if (count >= 1 && count <= 2) heat = 1;
+                else if (count >= 3 && count <= 5) heat = 2;
+                else if (count >= 6 && count <= 9) heat = 3;
+                else if (count >= 10) heat = 4;
                 cellHtml.push(
-                    `<div class="heatmap-cell" data-date="${cellData.date || ''}" data-count="${count}" style="width:${cellSize}px;height:${cellSize}px;background-color:${bg}"></div>`
+                    `<div class="heatmap-cell" data-date="${cellData.date || ''}" data-count="${count}" data-heat="${heat}" style="width:${cellSize}px;height:${cellSize}px"></div>`
                 );
             }
             container.innerHTML = cellHtml.join('');
@@ -2798,6 +2845,14 @@
             window.addEventListener('resize', () => {
                 if (trendChartInstance) trendChartInstance.resize();
                 if (contributorsChartInstance) contributorsChartInstance.resize();
+            });
+
+            // 画布配色取自 CSS 变量，切主题后必须重建实例才会换色；
+            // 没有数据时这两个 render 会画出空图，因此先判断有没有加载过仓库
+            window.addEventListener('gitstatus:themechange', () => {
+                if (!Array.isArray(gitCommits) || !gitCommits.length) return;
+                renderTrendChart();
+                renderContributorsChart();
             });
         }
 

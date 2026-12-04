@@ -1,37 +1,329 @@
 /* ============================================================
    GitStatus 共享主题 · 设计令牌与基础样式
    以 todo 页面为基准，所有页面统一引用本文件
+
+   颜色分三层，页面样式只允许引用令牌，不要写死色值：
+   1. 基色（--green / --red …）与对应的 rgb 三元组（--green-rgb …）
+      需要透明度时写 rgba(var(--green-rgb), 0.22)，深色档只换三元组即可跟随；
+   2. 语义表面与描边（--surface-raised / --line-accent …）
+      浅色下是白卡片、深色下是更深的卡片，值本身随主题整套切换；
+   3. 玻璃层（--veil*）：浅色靠白色叠加提亮，深色靠极低透明度保留高光质感。
+   主题切换由 assets/js/theme.js 写 html[data-theme]，缺省跟随系统。
    ============================================================ */
 
 :root {
+    color-scheme: light;
+
+    /* ---------- 背景与表面 ---------- */
     --bg: #f4f7f3;
+    --bg-glow-a: rgba(203, 231, 211, 0.62);
+    --bg-glow-b: rgba(217, 232, 245, 0.5);
     --surface: #ffffff;
+    --surface-raised: #ffffff;
     --surface-soft: #f8faf8;
     --surface-muted: #eef3ef;
+    --surface-inset: #f7faf8;
+    --surface-bright: #fbfdfb;
+    --surface-pale: #f2f9f4;
+    --surface-glass: rgba(250, 252, 250, 0.86);
+    --surface-glass-strong: rgba(250, 252, 250, 0.97);
+    --surface-glass-soft: rgba(248, 251, 248, 0.72);
+
+    /* ---------- 文本 ---------- */
     --text: #17231b;
     --text-soft: #3f5145;
+    --text-dim: #57606a;
     --muted: #6c7d71;
+    --muted-rgb: 108, 125, 113;
+    --muted-soft: #8b9b8f;
+    --muted-firm: #718479;
+    /* 实色主按钮/选中态上的文字与叠加：深色下换成深墨，透明度站点用 --on-accent-rgb */
+    --on-accent: #ffffff;
+    --on-accent-rgb: 255, 255, 255;
+
+    /* ---------- 描边 ---------- */
     --line: #e1e9e2;
     --line-strong: #cfdbd1;
+    --line-accent: #b9d8c5;
+    --line-accent-soft: #cfe3d6;
+    --line-accent-mute: #b8c8bc;
+    --line-accent-pale: #c7dfd1;
+    --line-danger: #f0c9c5;
+    --line-danger-soft: #f1cbc7;
+    --line-danger-strong: #e5a8a2;
+    --line-info: #cddacf;
+    --line-info-strong: #cfe0f4;
+    --line-success: #cfe6d8;
+    --line-warning: #f0dfbf;
+    --line-accent-edge: #bcdcc8;
+    --topbar-edge: rgba(207, 219, 209, 0.78);
+
+    /* ---------- 主色 ---------- */
     --green: #1f7a4d;
+    --green-rgb: 31, 122, 77;
     --green-strong: #145d3a;
+    --green-deep: #187347;
+    --green-ink: #337a50;
+    --green-bright: #2da44e;
+    --green-mid: #73b38f;
     --green-soft: #e8f5ed;
+    --green-pale: #e5f4ea;
+    --green-tint: #c5e0cf;
+    --green-mute: #8a9a8f;
+    --green-glass: #b8c8bc;
+
+    /* 主按钮与品牌标识的渐变端点：深色下整体提亮，按钮文字换深墨色 */
+    --accent-grad-a: #268d5a;
+    --accent-grad-b: #187347;
+    --accent-grad-hover-a: #23834f;
+    --accent-grad-hover-b: #12613c;
+    --accent-grad-edge: #0f5634;
+    --brand-grad-a: #238c59;
+    --brand-grad-b: #155c39;
+    --bar-grad-a: #5cb887;
+    --bar-grad-b: #1f7a4d;
+    --avatar-grad-a: #e5f4ea;
+    --avatar-grad-b: #cfe9d8;
+
     --red: #c9372c;
+    --red-rgb: 201, 55, 44;
+    --red-strong: #b42318;
+    --red-deep: #a72b22;
     --red-soft: #fff0ee;
+    --red-pale: #fff8f7;
+    --red-tint: #f4cdc9;
+    --red-idle: #a28b88;
+
     --amber: #a66a12;
+    --amber-rgb: 166, 106, 18;
+    --amber-strong: #745310;
     --amber-soft: #fff7e7;
+    --amber-soft-strong: #fbf1e2;
+    --amber-tint: #f0dcb4;
+    --amber-edge: #f0d9a8;
+    --amber-mid: #e8c47a;
+    --amber-glow: rgba(232, 196, 122, 0.16);
+
     --blue: #2563a9;
+    --blue-rgb: 37, 99, 169;
+    --blue-strong: #0969da;
     --blue-soft: #edf5ff;
-    --shadow-xs: 0 1px 2px rgba(24, 39, 29, 0.04);
-    --shadow-sm: 0 6px 20px rgba(24, 39, 29, 0.06);
-    --shadow-md: 0 16px 44px rgba(24, 39, 29, 0.1);
+    --blue-soft-strong: #e7f1fc;
+    --blue-tint: #ebedf0;
+
+    /* 页面局部色相：控制台式（青）与详情式（紫），同样配 文字 / 描边 / 底面 三件套 */
+    --cyan: #177f8c;
+    --cyan-strong: #0e6672;
+    --cyan-line: #d2e9ec;
+    --cyan-line-strong: #b9dde2;
+    --cyan-soft: #f1fbfc;
+    --cyan-soft-strong: #e6f6f8;
+
+    --violet: #6a5acd;
+    --violet-strong: #4f3fb8;
+    --violet-line: #e0dcf7;
+    --violet-line-strong: #cfc8f0;
+    --violet-soft: #f7f5ff;
+    --violet-soft-strong: #efebfd;
+
+    /* ---------- 玻璃层与遮罩 ---------- */
+    --veil: rgba(255, 255, 255, 0.72);
+    --veil-strong: rgba(255, 255, 255, 0.96);
+    --veil-medium: rgba(255, 255, 255, 0.82);
+    --veil-soft: rgba(255, 255, 255, 0.24);
+    --veil-hair: rgba(255, 255, 255, 0.16);
+    --scrim: rgba(9, 27, 16, 0.56);
+    --scrim-soft: rgba(9, 27, 16, 0.32);
+    --scrim-mid: rgba(18, 32, 23, 0.42);
+    --drop-mask: rgba(232, 245, 237, 0.94);
+
+    /* 卡片级玻璃表面：与 --veil* 区分，这组当"面"用（深色换成暗面），
+       --veil* 只在亮面上做高光与内描边 */
+    --glass-strong: rgba(255, 255, 255, 0.96);
+    --glass: rgba(255, 255, 255, 0.86);
+    --glass-medium: rgba(255, 255, 255, 0.82);
+    --glass-soft: rgba(255, 255, 255, 0.7);
+    --panel-soft: rgba(248, 250, 248, 0.72);
+    --panel-strong: rgba(248, 250, 248, 0.92);
+    --row-hover: rgba(238, 243, 239, 0.55);
+    --danger-panel: rgba(255, 250, 249, 0.76);
+    --track-off: #d5dfd7;
+    --knob: #ffffff;
+    --faint: #9caaa0;
+
+    /* 反色浮层：深色气泡提示与 tooltip，深色下整体翻成亮面 */
+    --inverse-bg: rgba(31, 35, 40, 0.9);
+    --inverse-fg: #ffffff;
+
+    /* Git 洞察热力图五档：浅色沿用 GitHub 经典绿阶，深色换成亮起的青绿阶 */
+    --heat-0: #ebedf0;
+    --heat-1: #9be9a8;
+    --heat-2: #40c463;
+    --heat-3: #30a14e;
+    --heat-4: #216e39;
+
+    /* ---------- 阴影 ---------- */
+    --shadow-rgb: 24, 39, 29;
+    --shadow-xs: 0 1px 2px rgba(var(--shadow-rgb), 0.04);
+    --shadow-sm: 0 6px 20px rgba(var(--shadow-rgb), 0.06);
+    --shadow-md: 0 16px 44px rgba(var(--shadow-rgb), 0.1);
     --shadow-lg: 0 28px 80px rgba(7, 24, 14, 0.24);
+    --focus-ring: rgba(var(--green-rgb), 0.24);
+
     --radius-sm: 10px;
     --radius-md: 16px;
     --radius-lg: 22px;
     --radius-xl: 28px;
     --font: "Inter", "Segoe UI", "Microsoft YaHei", "PingFang SC", system-ui, -apple-system, sans-serif;
     --mono: "Cascadia Code", "SFMono-Regular", Consolas, monospace;
+}
+
+/* ---------- 深色档：整套语义值切换 ----------
+   基色在深色下要变亮（既当文字色也当按钮底色），按钮文字改用深墨色 --on-accent
+   保住对比度；透明度类站点由 rgb 三元组自动跟随，不在此重复。 */
+html[data-theme="dark"] {
+    color-scheme: dark;
+
+    --bg: #0f1714;
+    --bg-glow-a: rgba(31, 92, 63, 0.4);
+    --bg-glow-b: rgba(30, 66, 98, 0.34);
+    --surface: #161f1b;
+    --surface-raised: #1b2621;
+    --surface-soft: #131c18;
+    --surface-muted: #1f2b26;
+    --surface-inset: #101a16;
+    --surface-bright: #1d2925;
+    --surface-pale: #16261f;
+    --surface-glass: rgba(20, 29, 25, 0.86);
+    --surface-glass-strong: rgba(20, 29, 25, 0.97);
+    --surface-glass-soft: rgba(22, 32, 27, 0.72);
+
+    --text: #e7f0ea;
+    --text-soft: #c2d2c8;
+    --text-dim: #a9bdb1;
+    --muted: #93a89b;
+    --muted-rgb: 147, 168, 155;
+    --muted-soft: #7d9186;
+    --muted-firm: #a3b5aa;
+    --on-accent: #05231a;
+    --on-accent-rgb: 5, 35, 26;
+
+    --line: #26332d;
+    --line-strong: #36493f;
+    --line-accent: #2f5142;
+    --line-accent-soft: #2c4a3d;
+    --line-accent-mute: #3a4b42;
+    --line-accent-pale: #2c453a;
+    --line-danger: #5d2b28;
+    --line-danger-soft: #552b28;
+    --line-danger-strong: #7a3a35;
+    --line-info: #34474f;
+    --line-info-strong: #2f4356;
+    --line-success: #2f5142;
+    --line-warning: #5a4626;
+    --line-accent-edge: #2f5142;
+    --topbar-edge: rgba(54, 73, 63, 0.8);
+
+    --green: #47b981;
+    --green-rgb: 71, 185, 129;
+    --green-strong: #6fd3a1;
+    --green-deep: #57c48d;
+    --green-ink: #74d3a3;
+    --green-bright: #4cc07a;
+    --green-mid: #59a97e;
+    --green-soft: #16302a;
+    --green-pale: #1a3a2c;
+    --green-tint: #245040;
+    --green-mute: #6f8579;
+    --green-glass: #3a4b42;
+    --accent-grad-a: #35a26a;
+    --accent-grad-b: #1e7a4c;
+    --accent-grad-hover-a: #3fb075;
+    --accent-grad-hover-b: #268d5a;
+    --accent-grad-edge: #57c48d;
+    --brand-grad-a: #2fa56d;
+    --brand-grad-b: #1a6b45;
+    --bar-grad-a: #1f7a4d;
+    --bar-grad-b: #62d696;
+    --avatar-grad-a: #1c3b2d;
+    --avatar-grad-b: #245040;
+
+    --red: #ef7f74;
+    --red-rgb: 239, 127, 116;
+    --red-strong: #ff9a90;
+    --red-deep: #d9695f;
+    --red-soft: #341a19;
+    --red-pale: #2c1917;
+    --red-tint: #5d302c;
+    --red-idle: #a1736c;
+
+    --amber: #e0b45f;
+    --amber-rgb: 224, 180, 95;
+    --amber-strong: #f2cd85;
+    --amber-soft: #33260f;
+    --amber-soft-strong: #3f2f14;
+    --amber-tint: #4a3a1c;
+    --amber-edge: #5f4a24;
+    --amber-mid: #a8813d;
+    --amber-glow: rgba(168, 129, 61, 0.26);
+
+    --blue: #6fb3ec;
+    --blue-rgb: 111, 179, 236;
+    --blue-strong: #8cc8ff;
+    --blue-soft: #16283c;
+    --blue-soft-strong: #1d3550;
+    --blue-tint: #22303a;
+
+    --cyan: #6fd0dd;
+    --cyan-strong: #9fe4ef;
+    --cyan-line: #2a5560;
+    --cyan-line-strong: #3a707c;
+    --cyan-soft: #12282d;
+    --cyan-soft-strong: #17343a;
+
+    --violet: #a99df0;
+    --violet-strong: #c4bbff;
+    --violet-line: #3a3566;
+    --violet-line-strong: #4b4584;
+    --violet-soft: #1b1934;
+    --violet-soft-strong: #232045;
+
+    --veil: rgba(255, 255, 255, 0.06);
+    --veil-strong: rgba(255, 255, 255, 0.1);
+    --veil-medium: rgba(255, 255, 255, 0.08);
+    --veil-soft: rgba(255, 255, 255, 0.05);
+    --veil-hair: rgba(255, 255, 255, 0.07);
+    --scrim: rgba(0, 0, 0, 0.66);
+    --scrim-soft: rgba(0, 0, 0, 0.42);
+    --scrim-mid: rgba(0, 0, 0, 0.55);
+    --drop-mask: rgba(24, 58, 46, 0.94);
+
+    --glass-strong: rgba(32, 44, 38, 0.96);
+    --glass: rgba(30, 42, 36, 0.86);
+    --glass-medium: rgba(28, 39, 34, 0.82);
+    --glass-soft: rgba(255, 255, 255, 0.05);
+    --panel-soft: rgba(26, 36, 31, 0.7);
+    --panel-strong: rgba(26, 36, 31, 0.92);
+    --row-hover: rgba(255, 255, 255, 0.045);
+    --danger-panel: rgba(52, 26, 25, 0.55);
+    --track-off: #36493f;
+    --knob: #dfeae3;
+    --faint: #7d9186;
+
+    --inverse-bg: rgba(226, 240, 232, 0.94);
+    --inverse-fg: #101a15;
+
+    --heat-0: #1b2620;
+    --heat-1: #17513a;
+    --heat-2: #1f7a4d;
+    --heat-3: #35a26a;
+    --heat-4: #62d696;
+
+    --shadow-rgb: 0, 0, 0;
+    --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.3);
+    --shadow-sm: 0 6px 20px rgba(0, 0, 0, 0.42);
+    --shadow-md: 0 16px 44px rgba(0, 0, 0, 0.52);
+    --shadow-lg: 0 28px 80px rgba(0, 0, 0, 0.62);
 }
 
 * {
@@ -48,8 +340,8 @@ body {
     margin: 0;
     color: var(--text);
     background:
-        radial-gradient(circle at 6% 2%, rgba(203, 231, 211, 0.62), transparent 28rem),
-        radial-gradient(circle at 98% 16%, rgba(217, 232, 245, 0.5), transparent 27rem),
+        radial-gradient(circle at 6% 2%, var(--bg-glow-a), transparent 28rem),
+        radial-gradient(circle at 98% 16%, var(--bg-glow-b), transparent 27rem),
         var(--bg);
     font-family: var(--font);
     font-size: 14px;
@@ -82,8 +374,14 @@ a:focus-visible,
 input:focus-visible,
 textarea:focus-visible,
 select:focus-visible {
-    outline: 3px solid rgba(31, 122, 77, 0.24);
+    outline: 3px solid var(--focus-ring);
     outline-offset: 2px;
+}
+
+/* 切换主题的瞬间给一层短暂颜色过渡，避免整页生硬跳变。
+   平时不带任何过渡，桌面端软件合成下不会因此掉帧；类名由 theme.js 加后自动摘除。 */
+html.theme-switching * {
+    transition: background-color 0.18s ease, border-color 0.18s ease, color 0.18s ease, fill 0.18s ease !important;
 }
 
 a {
@@ -155,18 +453,18 @@ p {
     min-height: 32px;
     border: 2px solid transparent;
     border-radius: 999px;
-    background: rgba(108, 125, 113, 0.38);
+    background: rgba(var(--muted-rgb), 0.38);
     background-clip: padding-box;
     transition: background-color 0.16s ease;
 }
 
 *::-webkit-scrollbar-thumb:hover {
-    background: rgba(108, 125, 113, 0.6);
+    background: rgba(var(--muted-rgb), 0.6);
     background-clip: padding-box;
 }
 
 *::-webkit-scrollbar-thumb:active {
-    background: rgba(31, 122, 77, 0.55);
+    background: rgba(var(--green-rgb), 0.55);
     background-clip: padding-box;
 }
 
@@ -184,6 +482,6 @@ p {
 @supports not selector(::-webkit-scrollbar) {
     * {
         scrollbar-width: thin;
-        scrollbar-color: rgba(108, 125, 113, 0.45) transparent;
+        scrollbar-color: rgba(var(--muted-rgb), 0.45) transparent;
     }
 }

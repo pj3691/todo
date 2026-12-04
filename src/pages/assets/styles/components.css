@@ -11,8 +11,8 @@
     display: flex;
     align-items: center;
     width: 100%;
-    border-bottom: 1px solid rgba(207, 219, 209, 0.78);
-    background: rgba(250, 252, 250, 0.86);
+    border-bottom: 1px solid var(--topbar-edge);
+    background: var(--surface-glass);
     -webkit-backdrop-filter: blur(18px) saturate(150%);
     backdrop-filter: blur(18px) saturate(150%);
 }
@@ -30,12 +30,12 @@
 }
 
 .desktop-app .topbar {
-    background: rgba(250, 252, 250, 0.97);
+    background: var(--surface-glass-strong);
 }
 
 .desktop-app .card,
 .desktop-app .stat-card {
-    background: rgba(255, 255, 255, 0.97);
+    background: var(--surface-raised);
 }
 
 .topbar-inner {
@@ -65,10 +65,10 @@
     flex: 0 0 38px;
     display: grid;
     place-items: center;
-    color: #fff;
+    color: var(--on-accent);
     border-radius: 12px;
-    background: linear-gradient(145deg, #238c59, #155c39);
-    box-shadow: 0 7px 16px rgba(31, 122, 77, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.25);
+    background: linear-gradient(145deg, var(--brand-grad-a), var(--brand-grad-b));
+    box-shadow: 0 7px 16px rgba(var(--green-rgb), 0.22), inset 0 1px 0 var(--veil-soft);
 }
 
 .brand-copy {
@@ -108,7 +108,7 @@
     position: relative;
     padding: 9px 12px;
     color: var(--muted);
-    border-radius: 9px;
+    border-radius: var(--radius-sm);
     font-size: 0.84rem;
     font-weight: 650;
     transition: color 0.18s ease, background 0.18s ease;
@@ -148,8 +148,8 @@
     place-items: center;
     border-radius: 50%;
     color: var(--green-strong);
-    background: linear-gradient(145deg, #e5f4ea, #cfe9d8);
-    border: 1px solid #bcdcc8;
+    background: linear-gradient(145deg, var(--avatar-grad-a), var(--avatar-grad-b));
+    border: 1px solid var(--line-accent-edge);
     font-size: 0.82rem;
     font-weight: 800;
     text-transform: uppercase;
@@ -200,7 +200,7 @@
 .user-trigger:hover,
 .user-menu:focus-within .user-trigger,
 .user-menu.is-open .user-trigger {
-    border-color: #b8c8bc;
+    border-color: var(--green-glass);
     box-shadow: var(--shadow-sm);
     transform: translateY(-1px);
 }
@@ -324,7 +324,7 @@
     position: absolute;
     inset: 0;
     border-radius: 999px;
-    background: #d5dfd7;
+    background: var(--track-off);
     transition: background 0.18s ease;
 }
 
@@ -336,8 +336,8 @@
     width: 16px;
     height: 16px;
     border-radius: 50%;
-    background: #fff;
-    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.16);
+    background: var(--knob);
+    box-shadow: 0 1px 3px rgba(var(--shadow-rgb), 0.16);
     transition: transform 0.18s ease;
 }
 
@@ -350,7 +350,7 @@
 }
 
 .switch input:focus-visible + span {
-    outline: 3px solid rgba(31, 122, 77, 0.2);
+    outline: 3px solid rgba(var(--green-rgb), 0.2);
     outline-offset: 2px;
 }
 
@@ -379,7 +379,7 @@
 }
 
 .btn:hover {
-    border-color: #b8c8bc;
+    border-color: var(--green-glass);
     box-shadow: var(--shadow-sm);
     transform: translateY(-1px);
 }
@@ -396,25 +396,25 @@
 }
 
 .btn-primary {
-    color: #fff;
+    color: var(--on-accent);
     border-color: var(--green-strong);
-    background: linear-gradient(180deg, #268d5a, #187347);
-    box-shadow: 0 7px 16px rgba(31, 122, 77, 0.19);
+    background: linear-gradient(180deg, var(--accent-grad-a), var(--accent-grad-b));
+    box-shadow: 0 7px 16px rgba(var(--green-rgb), 0.19);
 }
 
 .btn-primary:hover {
-    border-color: #0f5634;
-    background: linear-gradient(180deg, #23834f, #12613c);
+    border-color: var(--accent-grad-edge);
+    background: linear-gradient(180deg, var(--accent-grad-hover-a), var(--accent-grad-hover-b));
 }
 
 .btn-danger {
     color: var(--red);
-    border-color: #f0c9c5;
-    background: #fff8f7;
+    border-color: var(--line-danger);
+    background: var(--red-pale);
 }
 
 .btn-danger:hover {
-    border-color: #e5a8a2;
+    border-color: var(--line-danger-strong);
     background: var(--red-soft);
 }
 
@@ -443,7 +443,7 @@
     display: inline-grid;
     place-items: center;
     border: 1px solid transparent;
-    border-radius: 9px;
+    border-radius: var(--radius-sm);
     color: var(--muted);
     background: transparent;
     cursor: pointer;
@@ -454,6 +454,23 @@
     color: var(--text);
     border-color: var(--line);
     background: var(--surface-soft);
+}
+
+/* 顶栏主题按钮：一个按钮放两个图标，按当前配色只显示下一个要切去的那个 */
+.theme-btn .theme-icon-sun {
+    display: none;
+}
+
+.theme-btn .theme-icon-moon {
+    display: block;
+}
+
+html[data-theme="dark"] .theme-btn .theme-icon-sun {
+    display: block;
+}
+
+html[data-theme="dark"] .theme-btn .theme-icon-moon {
+    display: none;
 }
 
 /* Electron 工具窗口：悬停时不要移动可点击元素，避免指针在边缘反复切换 */
@@ -498,32 +515,32 @@ html.desktop-app .folder-section-icon-btn:hover {
 
 .badge-success {
     color: var(--green-strong);
-    border-color: #cfe6d8;
+    border-color: var(--line-success);
     background: var(--green-soft);
 }
 
 .badge-warning {
     color: var(--amber);
-    border-color: #f0dfbf;
+    border-color: var(--line-warning);
     background: var(--amber-soft);
 }
 
 .badge-danger {
     color: var(--red);
-    border-color: #f4cdc9;
+    border-color: var(--red-tint);
     background: var(--red-soft);
 }
 
 .badge-info {
     color: var(--blue);
-    border-color: #cfe0f4;
+    border-color: var(--line-info-strong);
     background: var(--blue-soft);
 }
 
 /* 共享数据来源标记 */
 .badge-share {
     color: var(--blue);
-    border-color: #cfe0f4;
+    border-color: var(--line-info-strong);
     background: var(--blue-soft);
 }
 
@@ -583,14 +600,15 @@ html.desktop-app .folder-section-icon-btn:hover {
     line-height: 1.5;
 }
 
+/* 控件一档圆角：输入框、下拉与按钮都用 --radius-sm，避免同排控件圆角不一致 */
 .text-input,
 .textarea-input,
 .select-input {
     width: 100%;
     border: 1px solid var(--line-strong);
-    border-radius: 11px;
+    border-radius: var(--radius-sm);
     color: var(--text);
-    background: #fff;
+    background: var(--surface-raised);
     font-size: 0.83rem;
     transition: border-color 0.16s ease, box-shadow 0.16s ease, background 0.16s ease;
 }
@@ -610,21 +628,21 @@ html.desktop-app .folder-section-icon-btn:hover {
 
 .text-input::placeholder,
 .textarea-input::placeholder {
-    color: #9caaa0;
+    color: var(--faint);
 }
 
 .text-input:hover,
 .textarea-input:hover,
 .select-input:hover {
-    border-color: #b8c8bc;
+    border-color: var(--green-glass);
 }
 
 .text-input:focus,
 .textarea-input:focus,
 .select-input:focus {
     outline: 0;
-    border-color: #73b38f;
-    box-shadow: 0 0 0 3px rgba(31, 122, 77, 0.11);
+    border-color: var(--green-mid);
+    box-shadow: 0 0 0 3px rgba(var(--green-rgb), 0.11);
 }
 
 .select-input,
@@ -638,22 +656,22 @@ html.desktop-app .folder-section-icon-btn:hover {
     min-width: 112px;
     padding: 0 32px 0 11px;
     border: 1px solid var(--line-strong);
-    border-radius: 10px;
+    border-radius: var(--radius-sm);
     color: var(--text-soft);
-    background: #fff;
+    background: var(--surface-raised);
     font-size: 0.78rem;
     font-weight: 600;
     transition: border-color 0.16s ease, box-shadow 0.16s ease;
 }
 
 .control:hover {
-    border-color: #b8c8bc;
+    border-color: var(--green-glass);
 }
 
 .control:focus {
     outline: 0;
-    border-color: #73b38f;
-    box-shadow: 0 0 0 3px rgba(31, 122, 77, 0.11);
+    border-color: var(--green-mid);
+    box-shadow: 0 0 0 3px rgba(var(--green-rgb), 0.11);
 }
 
 .form-grid {
@@ -664,8 +682,8 @@ html.desktop-app .folder-section-icon-btn:hover {
 
 .form-error {
     padding: 10px 12px;
-    border: 1px solid #f0cdc9;
-    border-radius: 10px;
+    border: 1px solid var(--line-danger);
+    border-radius: var(--radius-sm);
     color: var(--red);
     background: var(--red-soft);
     font-size: 0.76rem;
@@ -676,7 +694,7 @@ html.desktop-app .folder-section-icon-btn:hover {
 .card {
     border: 1px solid var(--line);
     border-radius: var(--radius-lg);
-    background: rgba(255, 255, 255, 0.86);
+    background: var(--glass);
     box-shadow: var(--shadow-sm);
     -webkit-backdrop-filter: blur(10px);
     backdrop-filter: blur(10px);
@@ -695,7 +713,7 @@ html.desktop-app .folder-section-icon-btn:hover {
     flex-wrap: wrap;
     padding: 16px 20px;
     border-bottom: 1px solid var(--line);
-    background: rgba(248, 250, 248, 0.72);
+    background: var(--panel-soft);
 }
 
 .card-header h2 {
@@ -747,7 +765,7 @@ html.desktop-app .folder-section-icon-btn:hover {
 }
 
 .data-table tbody tr:hover td {
-    background: rgba(238, 243, 239, 0.55);
+    background: var(--row-hover);
 }
 
 /* ---------- 弹窗 ---------- */
@@ -761,7 +779,7 @@ html.desktop-app .folder-section-icon-btn:hover {
     padding: 24px;
     /* 不用 backdrop-filter：桌面端是软件合成，全屏模糊会在滚动弹窗内容时
        持续重算背景层，明显掉帧；改用略深的纯色遮罩保证性能与可读性 */
-    background: rgba(9, 27, 16, 0.56);
+    background: var(--scrim);
 }
 
 .modal-layer.is-open {
@@ -780,7 +798,7 @@ html.desktop-app .folder-section-icon-btn:hover {
     display: flex;
     flex-direction: column;
     overflow: hidden;
-    border: 1px solid rgba(255, 255, 255, 0.7);
+    border: 1px solid var(--veil);
     border-radius: var(--radius-xl);
     background: var(--surface);
     box-shadow: var(--shadow-lg);
@@ -842,7 +860,7 @@ html.desktop-app .folder-section-icon-btn:hover {
     gap: 9px;
     padding: 15px 24px;
     border-top: 1px solid var(--line);
-    background: rgba(248, 250, 248, 0.92);
+    background: var(--panel-strong);
 }
 
 .modal-footer .btn {
@@ -868,9 +886,9 @@ html.desktop-app .folder-section-icon-btn:hover {
     gap: 10px;
     padding: 12px 14px;
     border: 1px solid var(--line);
-    border-radius: 12px;
+    border-radius: var(--radius-md);
     color: var(--text-soft);
-    background: rgba(255, 255, 255, 0.96);
+    background: var(--glass-strong);
     box-shadow: var(--shadow-md);
     font-size: 0.76rem;
     font-weight: 600;
@@ -892,7 +910,7 @@ html.desktop-app .folder-section-icon-btn:hover {
     display: grid;
     place-items: center;
     border-radius: 50%;
-    color: #fff;
+    color: var(--on-accent);
     background: var(--green);
 }
 
@@ -930,7 +948,7 @@ html.desktop-app .folder-section-icon-btn:hover {
     text-align: center;
     border: 1px dashed var(--line-strong);
     border-radius: var(--radius-lg);
-    background: rgba(255, 255, 255, 0.68);
+    background: var(--glass-soft);
 }
 
 .empty-state h3,
@@ -947,8 +965,8 @@ html.desktop-app .folder-section-icon-btn:hover {
 }
 
 .error-state {
-    border-color: #edd4d0;
-    background: rgba(255, 250, 249, 0.76);
+    border-color: var(--line-danger-soft);
+    background: var(--danger-panel);
 }
 
 /* ---------- 分页 ---------- */
@@ -990,7 +1008,7 @@ html.desktop-app .folder-section-icon-btn:hover {
     display: grid;
     place-items: center;
     border: 1px solid transparent;
-    border-radius: 9px;
+    border-radius: var(--radius-sm);
     color: var(--muted);
     background: transparent;
     font-size: 0.76rem;
@@ -1006,10 +1024,10 @@ html.desktop-app .folder-section-icon-btn:hover {
 }
 
 .page-btn.active {
-    color: #fff;
+    color: var(--on-accent);
     border-color: var(--green);
     background: var(--green);
-    box-shadow: 0 4px 10px rgba(31, 122, 77, 0.18);
+    box-shadow: 0 4px 10px rgba(var(--green-rgb), 0.18);
 }
 
 .page-btn:disabled {
@@ -1020,7 +1038,7 @@ html.desktop-app .folder-section-icon-btn:hover {
 .page-ellipsis {
     min-width: 24px;
     text-align: center;
-    color: #9ba99f;
+    color: var(--faint);
     font-size: 0.75rem;
 }
 
@@ -1041,7 +1059,7 @@ html.desktop-app .folder-section-icon-btn:hover {
     padding: 17px 18px;
     border: 1px solid var(--line);
     border-radius: var(--radius-md);
-    background: rgba(255, 255, 255, 0.82);
+    background: var(--glass-medium);
     box-shadow: var(--shadow-xs);
     -webkit-backdrop-filter: blur(10px);
     backdrop-filter: blur(10px);
