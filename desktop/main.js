@@ -5,7 +5,7 @@
    - 鼠标命中直接按桌宠小窗口的屏幕矩形判断，不再采集命中区块
    - 数据轮询、提醒调度、角色素材都集中在主进程，窗口只做展示
    ============================================================ */
-const { app, BrowserWindow, Menu, Tray, ipcMain, nativeImage, screen, shell, dialog, Notification } = require("electron");
+const { app, BrowserWindow, Menu, Tray, ipcMain, nativeImage, nativeTheme, screen, shell, dialog, Notification } = require("electron");
 const { spawn, execFileSync } = require("child_process");
 const fs = require("fs");
 const path = require("path");
@@ -20,6 +20,10 @@ app.commandLine.appendSwitch("disable-background-timer-throttling");
 app.commandLine.appendSwitch("disable-renderer-backgrounding");
 app.commandLine.appendSwitch("disable-backgrounding-occluded-windows");
 app.commandLine.appendSwitch("disable-features", "CalculateNativeWinOcclusion");
+// 所有窗口都是无边框或已隐藏菜单栏，默认应用菜单构建出来也永远看不到。
+// 官方性能清单建议 ready 之前清掉，省掉这份 native 菜单对象与启动开销。
+// 调试模式保留：待办页/助手页是带边框窗口，默认菜单里的 Toggle Developer Tools 是常用入口。
+if (process.env.PET_DEBUG !== "1") Menu.setApplicationMenu(null);
 
 const trayIconPath = path.join(__dirname, "tray.png");
 const rendererDir = path.join(__dirname, "renderer");
@@ -214,6 +218,16 @@ const loginUrl = `${serverUrl}/pages/desktop-login.html`;
 const todoUrl = `${serverUrl}/pages/todo.html`;
 const chatUrl = `${serverUrl}/pages/chat.html`;
 
+/**
+ * 页面窗口的底色，与 theme.css 的 --bg 两档保持一致。
+ * 页面自带首帧定型脚本，正常流程下 ready-to-show 之后才可见，这个值只在
+ * 系统开窗动画、缩放露出的未绘制区域上生效；深浅按系统偏好取，
+ * 用户在页面里手动改过的偏好只影响渲染层，不会让这里出现错色残留。
+ */
+function pageBackgroundColor() {
+    return nativeTheme.shouldUseDarkColors ? "#0f1714" : "#f3f7f2";
+}
+
 const userDataDir = app.getPath("userData");
 const files = {
     display: path.join(userDataDir, "display-state.json"),
@@ -281,6 +295,9 @@ let chatWin = null;
 // 完整对话页（常规窗口），与贴桌宠的浮窗分开管理
 let chatPageWin = null;
 let tray = null;
+// 托盘菜单/提示的最近一次内容签名：状态没变就不重建 native 菜单
+let trayMenuSignature = "";
+let trayTooltipText = "";
 
 let petHidden = false;
 let allowQuit = false;
@@ -1446,6 +1463,7 @@ function openLoginWindow() {
         minHeight: Math.min(520, height),
         title: "登录 GitStatus 桌宠",
         autoHideMenuBar: true,
+        // 登录页是独立的浅色一次性窗口，不参与全站深浅配色，底色固定
         backgroundColor: "#f3f7f2",
         icon: trayIconPath,
         webPreferences: {
@@ -1490,7 +1508,7 @@ function openTodoWindow(add, forceReload) {
         minHeight: Math.min(600, height),
         title: "GitStatus 待办",
         autoHideMenuBar: true,
-        backgroundColor: "#f3f7f2",
+        backgroundColor: pageBackgroundColor(),
         icon: trayIconPath,
         show: false,
         webPreferences: {
@@ -1664,7 +1682,7 @@ function openChatPageWindow() {
         minHeight: Math.min(560, height),
         title: "GitStatus AI 助手",
         autoHideMenuBar: true,
-        backgroundColor: "#f3f7f2",
+        backgroundColor: pageBackgroundColor(),
         icon: trayIconPath,
         show: false,
         webPreferences: {
@@ -2099,12 +2117,32 @@ function showBackendNotice(message) {
     dialog.showMessageBox({ type: "info", title: "GitStatus 后台", message });
 }
 // ---------- 托盘 ----------
+/**
+ * 刷新托盘提示与右键菜单。
+ * 状态广播每 25 秒就会走到这里一次（refreshSummary 里还多调了一次），
+ * 而菜单内容绝大多数时候毫无变化，所以先比签名再决定要不要重建，
+ * 免得空闲挂机时反复创建 native Menu/MenuItem。
+ */
 function updateTrayMenu() {
     if (!tray) return;
     const visible = Boolean(petWin && !petWin.isDestroyed() && !petHidden);
     const displays = describeDisplays();
     const pending = Math.max(0, Number(summary && summary.stats && summary.stats.pending) || 0);
-    tray.setToolTip(pending > 0 ? `GitStatus 桌宠 · 还有 ${pending} 条待办喵` : "GitStatus 桌宠");
+    const tooltip = pending > 0 ? `GitStatus 桌宠 · 还有 ${pending} 条待办喵` : "GitStatus 桌宠";
+    if (tooltip !== trayTooltipText) {
+        trayTooltipText = tooltip;
+        tray.setToolTip(tooltip);
+    }
+    // 菜单项只由这几项决定，与待办条数无关
+    const menuSignature = JSON.stringify([
+        visible,
+        displays.map((item) => [item.id, item.label, item.id === petDisplayId]),
+        Boolean(token),
+        offline,
+        isLocalServer()
+    ]);
+    if (menuSignature === trayMenuSignature) return;
+    trayMenuSignature = menuSignature;
     const template = [
         {
             label: visible ? "隐藏桌宠" : "显示桌宠",
@@ -2142,6 +2180,7 @@ function updateTrayMenu() {
         { label: "退出桌宠", click: () => app.quit() }
     ];
     tray.setContextMenu(Menu.buildFromTemplate(template));
+    debugLog("tray", `rebuild menu visible=${visible} displays=${displays.length} loggedIn=${Boolean(token)} offline=${offline} local=${isLocalServer()}`);
 }
 
 function createTray() {
@@ -2250,7 +2289,6 @@ async function refreshSummary() {
     }
     if (typeof result.json.now === "string" && result.json.now) lastSync = result.json.now;
     handleIncoming(result.json.events, result.json.dueSoon);
-    updateTrayMenu();
     broadcastState();
     refreshOpenBubble();
     runLocalReminderChecks();
