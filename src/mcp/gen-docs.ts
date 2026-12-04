@@ -29,6 +29,7 @@ const GROUP_ORDER = [
   "tag",
   "share",
   "today",
+  "memo",
   "project",
   "port",
 ];
@@ -41,6 +42,7 @@ const GROUP_LABEL: Record<string, string> = {
   tag: "标签",
   share: "共享",
   today: "汇总",
+  memo: "备忘录",
   project: "项目",
   port: "端口（只读）",
 };
@@ -54,6 +56,7 @@ const GROUP_ENDPOINT: Record<string, string> = {
   tag: "`/gitstatus/api/todo-tags`",
   share: "`/gitstatus/api/todo-shares`",
   today: "`/gitstatus/api/todo-widget/summary`",
+  memo: "`/gitstatus/api/memos`（分组走 `/memos/folders`）",
   project: "`/gitstatus/api/projects`",
   port: "`/gitstatus/api/projects/ports/:port`",
 };
@@ -158,6 +161,7 @@ const HEADER = `# MCP 工具说明
 
 > 本文件的**工具清单部分**由 \`npm run mcp:docs\` 从 \`src/mcp/tools/\` 自动生成，改完工具定义重跑即可同步，请勿手改生成区。
 > 机制说明与配置示例是手写的，可以直接编辑。
+> 工具定义规范与双向接入（外部客户端接入、外部 MCP 工具接入内置助手）见 [MCP工具规范与接入指南.md](./MCP工具规范与接入指南.md)。
 
 ## 一、LLM 是怎么知道有哪些工具的
 
@@ -213,7 +217,7 @@ MCP 是运行时发现协议：客户端连上服务端后会发一次 \`tools/l
 
 ## 三、权限分级
 
-工具可见性由密钥所属账号的**当前角色**决定，每次请求实时查库，改角色立即生效。无权使用的工具不会出现在 \`tools/list\` 里，而不是调用时才报错：只读账号看不到任何写工具，读写及以上才能看到写工具。各角色可见数量由自动生成区的总表给出。
+工具可见性由密钥所属账号的角色决定。MCP 进程在启动时调用 \`/auth/me\` 取一次角色，\`tools/list\` 的结果在进程生命周期内固定；改角色后重启客户端进程即可刷新。后端仍会在每次请求按数据库中的当前角色与账号状态校验，降权或禁用会立即影响调用结果。无权使用的工具不会出现在 \`tools/list\` 里，而不是调用时才报错：只读账号看不到任何写工具，读写及以上才能看到写工具。各角色可见数量由自动生成区的总表给出。
 
 项目启停工具还多两道门槛：
 
