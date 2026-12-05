@@ -3667,6 +3667,14 @@
                 }
                 return;
             }
+            // F3 / Shift+F3 在命中之间前后走：不带 Ctrl，得排在下面的 Ctrl 闸门之前，
+            // 否则这条永远走不到（原先就挂在闸门后面，是个哑键）
+            if (event.key === "F3") {
+                event.preventDefault();
+                if (!docFind.open) openFind();
+                else stepFind(event.shiftKey ? -1 : 1);
+                return;
+            }
             if (!ctrl) return;
             const key = event.key.toLowerCase();
             if (key === "s") {
@@ -3694,13 +3702,6 @@
                 event.preventDefault();
                 if (docFind.open) closeFind();
                 else openFind();
-                return;
-            }
-            // F3 / Shift+F3 在命中之间前后走
-            if (event.key === "F3") {
-                event.preventDefault();
-                if (!docFind.open) openFind();
-                else stepFind(event.shiftKey ? -1 : 1);
                 return;
             }
             // 仅当焦点在 Markdown 编辑器内时，启用库未内置的列表 / 引用快捷键
