@@ -10,6 +10,16 @@
     // 正文超过这个量就分帧打开：预览渲染出的节点数远多于源码字符数，
     // 几百 KB 的文档排版要几百毫秒，和弹窗外壳挤在同一帧会让整扇弹窗一起卡住
     const DEFER_LAYOUT_BYTES = 40 * 1024;
+    // 三视图的轮换顺序与直切键位（Alt + V 轮换，Alt + E / S / P 直达）：
+    // 视图按钮的悬停提示、快捷键面板都引这一组，改键位只需改这里
+    const VIEW_MODES = ["edit", "split", "preview"];
+    const VIEW_MODE_KEYS = { e: "edit", s: "split", p: "preview" };
+    const VIEW_MODE_LABELS = { edit: "编辑", split: "分屏", preview: "预览" };
+    // 反向表：模式名 -> 悬停提示里的键位，免得改了键位忘了改提示
+    const VIEW_MODE_HINT = Object.keys(VIEW_MODE_KEYS).reduce((map, letter) => {
+        map[VIEW_MODE_KEYS[letter]] = "Alt+" + letter.toUpperCase();
+        return map;
+    }, {});
     const PAGE_SIZE_DEFAULT = 24;
     const UNGROUPED = "__ungrouped__";
     // 编辑器正文可选字体，与 memo.html 里字体下拉一一对应：
@@ -1988,14 +1998,18 @@
         el.memoMdContainer.addEventListener("scroll", () => scheduleFindPaint(), true);
     }
 
+    // 切到指定视图：鼠标点按钮与键盘直切走同一条路
+    function setViewMode(mode) {
+        if (!VIEW_MODE_LABELS[mode] || isPdfMemo(activeMemo())) return; // PDF 只读，没有三视图
+        if (state.viewMode === mode) return;
+        mdEditor.applyViewMode(mode);
+        // 全屏里手动换过模式，退出全屏就该停在这个模式，而不是回到进全屏之前
+        if (state.editorFullscreen) state.editorRestoreMode = mode;
+    }
+
     // Alt + V：编辑 → 分屏 → 预览 轮换
     function cycleViewMode() {
-        if (isPdfMemo(activeMemo())) return; // PDF 只读，没有可轮换的三视图
-        const order = ["edit", "split", "preview"];
-        const next = order[(order.indexOf(state.viewMode) + 1) % order.length];
-        mdEditor.applyViewMode(next);
-        // 全屏里手动换过模式，退出全屏就该停在这个模式，而不是回到进全屏之前
-        if (state.editorFullscreen) state.editorRestoreMode = next;
+        setViewMode(VIEW_MODES[(VIEW_MODES.indexOf(state.viewMode) + 1) % VIEW_MODES.length]);
     }
 
     async function refreshFolders() {
@@ -3515,12 +3529,10 @@
             markDirty();
         });
         el.modeButtons.forEach((button) => {
-            button.addEventListener("click", () => {
-                if (button.dataset.memoMode === state.viewMode) return;
-                mdEditor.applyViewMode(button.dataset.memoMode);
-                // 全屏里手动换过模式，退出全屏就停在这个模式
-                if (state.editorFullscreen) state.editorRestoreMode = button.dataset.memoMode;
-            });
+            const mode = button.dataset.memoMode;
+            // 悬停提示引键位表生成，改了键位不会漏改提示
+            button.title = `${VIEW_MODE_LABELS[mode] || "视图"}（${VIEW_MODE_HINT[mode] || "Alt+V 轮换"}）`;
+            button.addEventListener("click", () => setViewMode(mode));
         });
         el.memoPrevBtn.addEventListener("click", () => void stepEditorMemo(-1));
         el.memoNextBtn.addEventListener("click", () => void stepEditorMemo(1));
@@ -3651,11 +3663,20 @@
             }
             if (event.defaultPrevented || !el.editorLayer.classList.contains("is-open")) return;
             const ctrl = event.ctrlKey || event.metaKey;
-            // Alt + V：编辑 / 分屏 / 预览 轮换，不带 Ctrl 以避开浏览器与库的既有绑定
-            if (event.altKey && !ctrl && !event.shiftKey && event.key.toLowerCase() === "v") {
-                event.preventDefault();
-                cycleViewMode();
-                return;
+            // 视图键都不带 Ctrl，以避开浏览器与库的既有绑定：
+            // Alt + V 轮换，Alt + E / S / P 直接切到某一视图（与按钮悬停提示同一组键）
+            if (event.altKey && !ctrl && !event.shiftKey) {
+                const altView = event.key.toLowerCase();
+                if (altView === "v") {
+                    event.preventDefault();
+                    cycleViewMode();
+                    return;
+                }
+                if (VIEW_MODE_KEYS[altView]) {
+                    event.preventDefault();
+                    setViewMode(VIEW_MODE_KEYS[altView]);
+                    return;
+                }
             }
             // 查找条开着时 Alt+C/W/R 换匹配方式，与 VSCode 一致；焦点在哪都能按
             if (docFind.open && event.altKey && !ctrl && !event.shiftKey) {

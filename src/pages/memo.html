@@ -2308,7 +2308,12 @@
         }
 
         .memo-shortcuts-card {
-            width: min(380px, calc(100vw - 40px));
+            /* 条目补到四组后单列要滚两屏多，改成两列：左列是库内置的排版键，右列是本页接的键位 */
+            width: min(620px, calc(100vw - 40px));
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            align-content: start;
+            column-gap: 28px;
             max-height: 80vh;
             overflow-y: auto;
             padding: 20px 24px;
@@ -2318,6 +2323,7 @@
         }
 
         .memo-shortcuts-head {
+            grid-column: 1 / -1;
             display: flex;
             align-items: center;
             justify-content: space-between;
@@ -2377,6 +2383,13 @@
             font-family: Consolas, Monaco, monospace;
             font-size: 0.68rem;
             white-space: nowrap;
+        }
+
+        /* 窗口窄时退回单列，免得两列把键位挤成换行 */
+        @media (max-width: 640px) {
+            .memo-shortcuts-card {
+                grid-template-columns: minmax(0, 1fr);
+            }
         }
 
         .memo-preview-empty {
@@ -3892,7 +3905,7 @@
         </div>
     </div>
 
-    <!-- 快捷键面板（说明 md-editor-v3 内置快捷键） -->
+    <!-- 快捷键面板（库内置快捷键 + 本页自己接的视图、查找与文件键位） -->
     <div class="memo-shortcuts-layer hidden" id="memoShortcutsPanel" aria-hidden="true">
         <div class="memo-shortcuts-card" role="dialog" aria-modal="true" aria-label="快捷键">
             <header class="memo-shortcuts-head">
@@ -3927,11 +3940,16 @@
                 <div class="shortcut-row"><span>导入 .md</span><kbd>Ctrl + Shift + O</kbd></div>
                 <div class="shortcut-row"><span>快捷键面板</span><kbd>Ctrl + /</kbd></div>
                 <div class="shortcut-row"><span>编辑 / 分屏 / 预览 轮换</span><kbd>Alt + V</kbd></div>
-                <div class="shortcut-row"><span>全屏预览</span><kbd>Ctrl + Shift + F</kbd></div>
-                <div class="shortcut-row"><span>文档内查找</span><kbd>Ctrl + F</kbd></div>
-                <div class="shortcut-row"><span>查找下一处 / 上一处</span><kbd>Enter / Shift + Enter</kbd></div>
-                <div class="shortcut-row"><span>大小写 / 全词 / 正则</span><kbd>Alt + C / Alt + W / Alt + R</kbd></div>
-                <div class="shortcut-row"><span>关闭编辑器</span><kbd>Esc</kbd></div>
+                <div class="shortcut-row"><span>直接切到某个视图</span><kbd>Alt + E / S / P</kbd></div>
+                <div class="shortcut-row"><span>全屏预览 / 复原</span><kbd>Ctrl + Shift + F</kbd></div>
+                <div class="shortcut-row"><span>逐层收起（查找 / 全屏 / 编辑器）</span><kbd>Esc</kbd></div>
+            </section>
+            <section>
+                <h4>文档内查找</h4>
+                <div class="shortcut-row"><span>打开 / 收起查找条</span><kbd>Ctrl + F</kbd></div>
+                <div class="shortcut-row"><span>下一处 / 上一处</span><kbd>Enter / Shift + Enter</kbd></div>
+                <div class="shortcut-row"><span>前后走（焦点在正文）</span><kbd>F3 / Shift + F3</kbd></div>
+                <div class="shortcut-row"><span>大小写 / 全词 / 正则</span><kbd>Alt + C / W / R</kbd></div>
             </section>
         </div>
     </div>
@@ -4048,7 +4066,7 @@
 
     <script src="/pages/assets/vendor/md-editor-v3.bundle.js"></script>
     <script src="/pages/assets/js/auth-client.js"></script>
-    <script src="/pages/assets/js/memo.js?v=20261204k"></script>
+    <script src="/pages/assets/js/memo.js?v=20261204l"></script>
     <script src="/pages/assets/js/pet-widget.js"></script>
     <script src="/pages/assets/js/pet-preference.js"></script>
 </body>
