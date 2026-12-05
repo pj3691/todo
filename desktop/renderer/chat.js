@@ -23,6 +23,7 @@
         toolFeedback: document.getElementById("toolFeedback"),
         toolAllBtn: document.getElementById("toolAllBtn"),
         toolNoneBtn: document.getElementById("toolNoneBtn"),
+        toolFoldBtn: document.getElementById("toolFoldBtn"),
         toolSaveBtn: document.getElementById("toolSaveBtn"),
         webBtn: document.getElementById("webBtn"),
         closeBtn: document.getElementById("closeBtn"),
@@ -51,8 +52,8 @@
         stats: null,
         /** 工具清单（含开启状态），来自主进程代理的 /chat/tools */
         toolCatalog: [],
-        /** 已折叠的分类名 */
-        collapsedGroups: new Set()
+        /** 已展开的分类名；不在表里就是收缩，默认空表 = 所有分类都收着 */
+        expandedGroups: new Set()
     };
 
     const FILE_ICON =
@@ -760,7 +761,7 @@
         dom.toolFeedback.classList.add(type === "error" ? "is-error" : "is-ok");
     }
 
-    // 浮窗每次打开都重建，折叠状态只留在内存里
+    // 浮窗每次打开都重建 DOM，展开过哪些分类只留在内存里；没记过的分类一律收着
     function groupInputs(group) {
         return [...group.querySelectorAll("input[data-tool-name]")];
     }
@@ -791,11 +792,46 @@
     }
 
     function setGroupCollapsed(group, label, collapsed) {
-        if (collapsed) state.collapsedGroups.add(label);
-        else state.collapsedGroups.delete(label);
+        if (collapsed) state.expandedGroups.delete(label);
+        else state.expandedGroups.add(label);
         group.classList.toggle("is-collapsed", collapsed);
         const toggle = group.querySelector(".tool-group-toggle");
         if (toggle) toggle.setAttribute("aria-expanded", String(!collapsed));
+        syncFoldButton();
+    }
+
+    function toolGroups() {
+        return [...dom.toolPicker.querySelectorAll(".tool-group")];
+    }
+
+    // 按钮说的是"按下去会做什么"：还有没收着的分类就写展开全部，全展开了才写收缩全部
+    function syncFoldButton() {
+        if (!dom.toolFoldBtn) return;
+        const groups = toolGroups();
+        const allExpanded = groups.length > 0 && groups.every((group) => !group.classList.contains("is-collapsed"));
+        dom.toolFoldBtn.disabled = groups.length === 0;
+        dom.toolFoldBtn.textContent = allExpanded ? "收缩全部" : "展开全部";
+    }
+
+    // 一键展开 / 收缩所有：只切样式与 aria，不重建 DOM，勾选状态原样留着
+    function setAllGroupsCollapsed(collapsed) {
+        const groups = toolGroups();
+        state.expandedGroups.clear();
+        if (!collapsed) {
+            groups.forEach((group) => state.expandedGroups.add(group.dataset.groupLabel));
+        }
+        groups.forEach((group) => {
+            group.classList.toggle("is-collapsed", collapsed);
+            const toggle = group.querySelector(".tool-group-toggle");
+            if (toggle) toggle.setAttribute("aria-expanded", String(!collapsed));
+        });
+        syncFoldButton();
+    }
+
+    function toggleFoldAllGroups() {
+        const groups = toolGroups();
+        if (!groups.length) return;
+        setAllGroupsCollapsed(!groups.some((group) => group.classList.contains("is-collapsed")));
     }
 
     function renderTools(tools) {
@@ -804,6 +840,7 @@
         setToolFeedback("");
         if (state.toolCatalog.length === 0) {
             dom.toolPicker.appendChild(node("div", "tool-empty", "当前角色没有可用工具。"));
+            syncFoldButton();
             return;
         }
         const groups = new Map();
@@ -819,8 +856,10 @@
             return (indexA < 0 ? 99 : indexA) - (indexB < 0 ? 99 : indexB);
         });
         for (const label of labels) {
-            const collapsed = state.collapsedGroups.has(label);
+            const collapsed = !state.expandedGroups.has(label);
             const group = node("div", "tool-group");
+            // 一键展开/收缩要靠这个把分类名找回来
+            group.dataset.groupLabel = label;
             if (collapsed) group.classList.add("is-collapsed");
 
             // 组头：本组全选框（一个框管全选/全不选）+ 折叠开关 + 分类名 + 启用计数
@@ -836,7 +875,7 @@
             toggle.appendChild(node("span", "tool-group-name", label));
             toggle.setAttribute("aria-expanded", String(!collapsed));
             toggle.setAttribute("aria-label", label);
-            toggle.addEventListener("click", () => setGroupCollapsed(group, label, !state.collapsedGroups.has(label)));
+            toggle.addEventListener("click", () => setGroupCollapsed(group, label, state.expandedGroups.has(label)));
             title.append(check, toggle, node("span", "tool-group-count"));
             group.appendChild(title);
 
@@ -866,6 +905,7 @@
             dom.toolPicker.appendChild(group);
             updateGroupCount(group);
         }
+        syncFoldButton();
     }
 
     function openToolModal() {
@@ -934,6 +974,7 @@
         });
         dom.toolAllBtn.addEventListener("click", () => setAllToolChecks(true));
         dom.toolNoneBtn.addEventListener("click", () => setAllToolChecks(false));
+        if (dom.toolFoldBtn) dom.toolFoldBtn.addEventListener("click", toggleFoldAllGroups);
         dom.toolSaveBtn.addEventListener("click", () => void saveTools());
 
         // 浮窗是置顶窗口，Esc 只用来收工具弹窗，不动对话
