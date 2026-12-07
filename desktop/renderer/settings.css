@@ -414,6 +414,27 @@ h1 {
     background: var(--surface-muted);
 }
 
+/* 更新按钮角标：检查到有可用更新时显示小红点 */
+.update-btn {
+    position: relative;
+}
+
+.update-dot {
+    display: none;
+    position: absolute;
+    top: -4px;
+    right: -4px;
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    background: var(--red);
+    box-shadow: 0 0 0 2px var(--surface);
+}
+
+.update-dot.is-visible {
+    display: block;
+}
+
 .footer {
     position: sticky;
     bottom: -12px;

@@ -49,6 +49,9 @@
     };
     let displaySelect = null;
     let assetThumb = null;
+    // 更新相关：behind = 待更新提交数，用于更新按钮的小红点
+    const updateState = { behind: 0, checking: false, updating: false };
+    let updateControls = null;
 
     // ---------- 基础工具 ----------
     function el(tag, className, text) {
@@ -126,7 +129,8 @@
             mirror: Boolean(state && state.mirror),
             muted: Boolean(state && state.muted),
             debug: Boolean(state && state.debug),
-            backendCwd: String((state && state.backendCwd) || "").trim()
+            backendCwd: String((state && state.backendCwd) || "").trim(),
+            updateProxy: Boolean(state && state.updateProxy)
         };
     }
 
@@ -508,6 +512,98 @@
         });
         row.append(input);
         section.append(row);
+
+        // 更新代理：勾选时把当前生效的代理写入项目局部配置，取消时移除
+        const proxyHint = el(
+            "p",
+            "hint",
+            "勾选后会把当前生效的 Git 代理写入本仓库 .git/config，并在「检查并更新」时使用；取消勾选会移除项目局部代理并强制直连喵。"
+        );
+        const proxyCheck = createCheck("更新时使用 Git 代理（默认直连）", prefs.updateProxy, (value) => {
+            prefs.updateProxy = value;
+            Promise.resolve(api.setPreference("updateProxy", value)).then((result) => {
+                if (result && result.message) proxyHint.textContent = result.message;
+            });
+        });
+        section.append(proxyCheck.node, proxyHint);
+        return section;
+    }
+
+    function buildUpdateSection() {
+        const section = el("section", "section");
+        section.append(settingsLabel("桌面端更新", "从仓库拉取最新代码并重新打包，完成后自动重启喵"));
+
+        const row = el("div", "inline-row");
+        const checkBtn = el("button", "btn", "检查更新");
+        checkBtn.type = "button";
+        const updateBtn = el("button", "btn btn-primary update-btn");
+        updateBtn.type = "button";
+        const updateLabel = document.createTextNode("立即更新");
+        const dot = el("span", "update-dot");
+        updateBtn.append(updateLabel, dot);
+        row.append(checkBtn, updateBtn);
+
+        const status = el("p", "hint", "");
+        section.append(row, status);
+
+        function render() {
+            const behind = updateState.behind;
+            dot.classList.toggle("is-visible", behind > 0 && !updateState.updating);
+            checkBtn.disabled = updateState.checking || updateState.updating;
+            updateBtn.disabled = updateState.updating;
+            checkBtn.textContent = updateState.checking ? "检查中…" : "检查更新";
+            updateLabel.nodeValue = updateState.updating
+                ? "正在更新…"
+                : behind > 0
+                  ? `立即更新（${behind}）`
+                  : "立即更新";
+            if (updateState.updating) {
+                status.textContent = "正在拉取代码并打包，完成后桌宠会自动重启…";
+            } else if (behind > 0) {
+                status.textContent = `发现 ${behind} 个新提交，点「立即更新」升级`;
+            } else if (status.dataset.checked === "1") {
+                status.textContent = "已是最新版本";
+            }
+        }
+
+        checkBtn.addEventListener("click", async () => {
+            if (updateState.checking || updateState.updating) return;
+            updateState.checking = true;
+            render();
+            try {
+                const result = await api.checkUpdate();
+                if (result && result.ok) {
+                    updateState.behind = Number(result.behind) || 0;
+                    status.dataset.checked = "1";
+                } else {
+                    status.dataset.checked = "";
+                    status.textContent = (result && result.message) || "检查失败喵";
+                }
+            } catch {
+                status.dataset.checked = "";
+                status.textContent = "检查失败喵";
+            } finally {
+                updateState.checking = false;
+                render();
+            }
+        });
+
+        updateBtn.addEventListener("click", () => {
+            if (updateState.updating) return;
+            updateState.updating = true;
+            render();
+            void api.runUpdate();
+            // 主进程会弹确认框；用户取消时 2 秒后恢复按钮
+            global.setTimeout(() => {
+                if (updateState.updating) {
+                    updateState.updating = false;
+                    render();
+                }
+            }, 2000);
+        });
+
+        updateControls = { render };
+        render();
         return section;
     }
 
@@ -608,6 +704,7 @@
         fragment.append(buildDueSection());
         fragment.append(buildAssetSection(errorNode, statusNode));
         fragment.append(buildBackendSection());
+        fragment.append(buildUpdateSection());
         fragment.append(buildDesktopSection());
         fragment.append(errorNode, statusNode);
         fragment.append(
@@ -627,6 +724,7 @@
         if (runtime.offline) fragment.append(offlineBanner());
         fragment.append(loginCard());
         fragment.append(buildBackendSection());
+        fragment.append(buildUpdateSection());
         fragment.append(buildDesktopSection());
         fragment.append(buildFooter({}));
         content.replaceChildren(fragment);
@@ -639,6 +737,8 @@
             return;
         }
         prefs = readPrefs(runtime);
+        updateState.behind = Number(runtime.updateBehind) || 0;
+        updateState.updating = Boolean(runtime.updating);
         if (!runtime.loggedIn) renderLoginView();
         else renderForm();
     }
@@ -649,6 +749,9 @@
         const previous = runtime || {};
         runtime = { ...previous, ...state, petImage: previous.petImage || "" };
         prefs = readPrefs(runtime);
+        updateState.behind = Number(runtime.updateBehind) || 0;
+        updateState.updating = Boolean(runtime.updating);
+        updateControls?.render();
         if (Boolean(previous.loggedIn) !== Boolean(state.loggedIn) || Boolean(previous.offline) !== Boolean(state.offline)) {
             render();
             return;

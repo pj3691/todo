@@ -70,6 +70,8 @@ contextBridge.exposeInMainWorld("desktopApi", {
     uploadPet: (bytes, mime, name) => ipcRenderer.invoke("settings:upload-pet", { bytes, mime, name }),
     deletePet: () => ipcRenderer.invoke("settings:delete-pet"),
     setPreference: (key, value) => ipcRenderer.invoke("settings:set-pref", String(key), value),
+    checkUpdate: () => ipcRenderer.invoke("update:check"),
+    runUpdate: () => ipcRenderer.invoke("update:run"),
     moveToDisplay: (displayId) => ipcRenderer.send("settings:move-display", Number(displayId)),
     closeSettings: () => ipcRenderer.send("settings:close"),
     resizeSettings: (width, height) =>

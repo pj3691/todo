@@ -263,7 +263,9 @@ const prefs = {
     muted: rawPrefs.muted === true,
     debug: rawPrefs.debug === true,
     // 后台项目目录：托盘“启动后台”的工作目录，空则回退 config.json
-    backendCwd: typeof rawPrefs.backendCwd === "string" ? rawPrefs.backendCwd.trim() : ""
+    backendCwd: typeof rawPrefs.backendCwd === "string" ? rawPrefs.backendCwd.trim() : "",
+    // 更新时是否使用本仓库 .git/config 里的 Git 代理（默认关闭 = 强制直连）
+    updateProxy: rawPrefs.updateProxy === true
 };
 
 const sessionState = readJson(files.session, {});
@@ -498,6 +500,9 @@ function buildStatePayload() {
         mirror: prefs.mirror,
         debug: prefs.debug,
         backendCwd: prefs.backendCwd,
+        updateProxy: prefs.updateProxy,
+        updating,
+        updateBehind,
         flip: shouldFlip(),
         summary: summary
             ? {
@@ -2116,6 +2121,304 @@ function showBackendNotice(message) {
     }
     dialog.showMessageBox({ type: "info", title: "GitStatus 后台", message });
 }
+// ---------- 桌面端自更新 ----------
+// 托盘「检查并更新」：在源码仓库执行 git pull → npm install → npm run dist，
+// 再用退出后脚本把新产物覆盖到便携 exe 并重启。
+// 仓库根复用「后台项目目录」（开发态默认仓库根，打包态由设置项指定）。
+let updating = false;
+// 设置面板「检查更新」的结果：待更新提交数，用于更新按钮的小红点
+let updateChecking = false;
+let updateBehind = 0;
+const updateLogPath = path.join(app.getPath("userData"), "desktop-update.log");
+
+function writeUpdateLog(text) {
+    try {
+        fs.appendFileSync(updateLogPath, text.endsWith("\n") ? text : text + "\n");
+    } catch {
+        /* 日志失败不影响更新 */
+    }
+}
+
+function resolveRepoRoot() {
+    const cwd = String(currentBackendLaunch().cwd || "").trim();
+    return cwd && fs.existsSync(cwd) ? cwd : "";
+}
+
+/** 校验目录是否能作为更新用的源码仓库根 */
+function isValidRepoRoot(dir) {
+    if (!dir) return false;
+    try {
+        if (!fs.existsSync(path.join(dir, ".git"))) return false;
+        return fs.existsSync(path.join(dir, "desktop", "package.json"));
+    } catch {
+        return false;
+    }
+}
+
+async function pickRepoRoot() {
+    const current = resolveRepoRoot();
+    const result = await dialog.showOpenDialog({
+        title: "选择 GitStatus 源码仓库目录",
+        defaultPath: isValidRepoRoot(current) ? current : undefined,
+        properties: ["openDirectory"]
+    });
+    if (result.canceled || !result.filePaths.length) return "";
+    const dir = result.filePaths[0];
+    if (!isValidRepoRoot(dir)) {
+        dialog.showErrorBox(
+            "目录不合法",
+            `所选目录不是 GitStatus 源码仓库：\n${dir}\n需要同时包含 .git 与 desktop/ 目录。`
+        );
+        return "";
+    }
+    prefs.backendCwd = dir;
+    savePrefs();
+    backendLaunchCache = null;
+    return dir;
+}
+
+/** 执行单个命令并收集输出到更新日志；env 用于按需覆盖代理环境变量 */
+function runStep(command, args, cwd, env) {
+    return new Promise((resolve, reject) => {
+        const child = spawn(command, args, {
+            cwd: cwd || undefined,
+            windowsHide: true,
+            env: env || process.env
+        });
+        let output = "";
+        const collect = (chunk) => {
+            const text = String(chunk);
+            output += text;
+            writeUpdateLog(text.trimEnd());
+        };
+        if (child.stdout) child.stdout.on("data", collect);
+        if (child.stderr) child.stderr.on("data", collect);
+        child.on("error", reject);
+        child.on("close", (code) => {
+            if (code === 0) resolve(output);
+            else reject(new Error(`命令失败（退出码 ${code}）：${command} ${args.join(" ")}`));
+        });
+    });
+}
+
+function runShell(commandLine, cwd) {
+    return runStep(process.env.ComSpec || "cmd.exe", ["/d", "/s", "/c", commandLine], cwd);
+}
+
+/** 更新/检查共用的 git 参数与环境变量（代理策略） */
+function gitProxyArgs(repoRoot) {
+    const args = ["-C", repoRoot];
+    const env = { ...process.env };
+    if (prefs.updateProxy) {
+        const proxy = readRepoGitProxy(repoRoot);
+        if (proxy) args.push("-c", `http.proxy=${proxy}`, "-c", `https.proxy=${proxy}`);
+    } else {
+        args.push("-c", "http.proxy=", "-c", "https.proxy=");
+        for (const key of ["HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "http_proxy", "https_proxy", "all_proxy"]) {
+            delete env[key];
+        }
+    }
+    return { args, env };
+}
+
+/** 检查远端是否有新提交：fetch 后比较本地 HEAD 与上游分支 */
+async function checkForUpdates(repoRoot) {
+    const { args, env } = gitProxyArgs(repoRoot);
+    await runStep("git", [...args, "fetch", "--prune", "--quiet"], repoRoot, env);
+    const output = await runStep("git", [...args, "rev-list", "--count", "HEAD..@{u}"], repoRoot, env);
+    return Number(String(output).trim()) || 0;
+}
+
+/** 读取仓库局部 git 代理（先 http.proxy，再 https.proxy） */
+function readRepoGitProxy(repoRoot) {
+    for (const key of ["http.proxy", "https.proxy"]) {
+        try {
+            const value = String(
+                execFileSync("git", ["-C", repoRoot, "config", "--local", "--get", key], {
+                    encoding: "utf8",
+                    windowsHide: true
+                })
+            ).trim();
+            if (value) return value;
+        } catch {
+            /* 未配置则继续 */
+        }
+    }
+    return "";
+}
+
+/** 读取全局 git 代理（项目局部未配置时的回退） */
+function readGlobalGitProxy() {
+    for (const key of ["http.proxy", "https.proxy"]) {
+        try {
+            const value = String(
+                execFileSync("git", ["config", "--global", "--get", key], {
+                    encoding: "utf8",
+                    windowsHide: true
+                })
+            ).trim();
+            if (value) return value;
+        } catch {
+            /* 未配置则继续 */
+        }
+    }
+    return "";
+}
+
+/**
+ * 按开关状态同步仓库局部 git 代理：
+ * 勾选时把当前生效的代理（局部优先，否则全局）写入 .git/config 的 http(s).proxy；
+ * 取消时移除这两项局部配置。
+ */
+function syncRepoGitProxy(repoRoot, enabled) {
+    if (!isValidRepoRoot(repoRoot)) return { ok: false, message: "仓库目录无效，无法设置代理" };
+    try {
+        if (enabled) {
+            const proxy = readRepoGitProxy(repoRoot) || readGlobalGitProxy();
+            if (!proxy) {
+                return { ok: false, message: "未找到可用的 Git 代理（本仓库与全局都没配置 http.proxy）" };
+            }
+            execFileSync("git", ["-C", repoRoot, "config", "--local", "http.proxy", proxy], { windowsHide: true });
+            execFileSync("git", ["-C", repoRoot, "config", "--local", "https.proxy", proxy], { windowsHide: true });
+            return { ok: true, message: `已为本仓库设置局部代理：${proxy}` };
+        }
+        for (const key of ["http.proxy", "https.proxy"]) {
+            try {
+                execFileSync("git", ["-C", repoRoot, "config", "--local", "--unset-all", key], {
+                    windowsHide: true,
+                    stdio: "ignore"
+                });
+            } catch {
+                /* 未配置时忽略 */
+            }
+        }
+        return { ok: true, message: "已移除本仓库的局部 Git 代理（更新时强制直连）" };
+    } catch (error) {
+        return { ok: false, message: error && error.message ? error.message : String(error) };
+    }
+}
+
+function findNewestExe(dir) {
+    try {
+        const entries = fs
+            .readdirSync(dir, { withFileTypes: true })
+            .filter((entry) => entry.isFile() && entry.name.toLowerCase().endsWith(".exe"))
+            .map((entry) => {
+                const full = path.join(dir, entry.name);
+                return { full, mtime: fs.statSync(full).mtimeMs };
+            })
+            .sort((a, b) => b.mtime - a.mtime);
+        return entries.length ? entries[0].full : "";
+    } catch {
+        return "";
+    }
+}
+
+function showUpdateNotice(title, message) {
+    if (Notification.isSupported()) {
+        new Notification({ title, body: message, silent: false }).show();
+        return;
+    }
+    dialog.showMessageBox({ type: "info", title, message });
+}
+
+/** 退出后由 cmd 脚本等本进程结束，再覆盖便携 exe 并启动新版本 */
+function scheduleReplaceAndRestart(newExe) {
+    const targetExe = process.env.PORTABLE_EXECUTABLE_FILE || "";
+    if (!targetExe) return false;
+    const scriptPath = path.join(app.getPath("temp"), `gitstatus-update-${Date.now()}.bat`);
+    const lines = [
+        "@echo off",
+        ":wait",
+        `tasklist /FI "PID eq ${process.pid}" /NH 2>nul | find "${process.pid}" >nul`,
+        "if not errorlevel 1 (",
+        "  timeout /t 1 /nobreak >nul",
+        "  goto wait",
+        ")",
+        `copy /y "${newExe}" "${targetExe}" >nul`,
+        "if errorlevel 1 (",
+        `  start "" explorer.exe /select,"${newExe}"`,
+        "  exit /b 1",
+        ")",
+        `start "" "${targetExe}"`,
+        `del "%~f0"`
+    ];
+    try {
+        fs.writeFileSync(scriptPath, lines.join("\r\n"), "utf8");
+        const child = spawn(process.env.ComSpec || "cmd.exe", ["/d", "/s", "/c", scriptPath], {
+            detached: true,
+            stdio: "ignore",
+            windowsHide: true
+        });
+        child.unref();
+        return true;
+    } catch {
+        return false;
+    }
+}
+
+async function runDesktopUpdate() {
+    if (updating) return;
+    let repoRoot = resolveRepoRoot();
+    if (!isValidRepoRoot(repoRoot)) {
+        repoRoot = await pickRepoRoot();
+        if (!repoRoot) return;
+    }
+    const confirm = await dialog.showMessageBox({
+        type: "question",
+        title: "检查并更新桌面端",
+        message: "将拉取最新代码并重新打包桌面端",
+        detail: `仓库：${repoRoot}\n构建期间桌宠可继续使用，完成后自动重启。首次构建可能需要几分钟。`,
+        buttons: ["开始更新", "取消"],
+        defaultId: 0,
+        cancelId: 1,
+        noLink: true
+    });
+    if (confirm.response !== 0) return;
+
+    updating = true;
+    updateTrayMenu();
+    writeUpdateLog(`\n===== ${new Date().toISOString()} 开始更新 ${repoRoot} =====`);
+    showUpdateNotice("GitStatus 更新", "开始拉取代码并重新打包，完成后会自动重启");
+
+    try {
+        // 代理策略见 gitProxyArgs：勾选用仓库局部代理，不勾选强制直连
+        const { args: gitArgs, env: gitEnv } = gitProxyArgs(repoRoot);
+        gitArgs.push("pull", "--ff-only");
+        await runStep("git", gitArgs, repoRoot, gitEnv);
+        const desktopDir = path.join(repoRoot, "desktop");
+        await runShell("npm install --no-audit --no-fund", desktopDir);
+        await runShell("npm run dist", desktopDir);
+        const newExe = findNewestExe(path.join(desktopDir, "dist"));
+        if (!newExe) throw new Error("构建完成但没有在 desktop/dist 下找到可执行文件");
+
+        updating = false;
+        updateBehind = 0;
+        updateTrayMenu();
+        if (scheduleReplaceAndRestart(newExe)) {
+            showUpdateNotice("GitStatus 更新完成", "正在重启到新版本…");
+            allowQuit = true;
+            setTimeout(() => app.exit(0), 700);
+            return;
+        }
+        // 开发态 / 非便携运行：不自动替换，提示产物位置
+        showUpdateNotice("GitStatus 打包完成", `新产物：${newExe}`);
+        await dialog.showMessageBox({
+            type: "info",
+            title: "打包完成",
+            message: "当前不是便携版运行，未自动替换 exe",
+            detail: `新产物：${newExe}\n如需生效，请退出桌宠后手动替换并启动。`,
+            buttons: ["知道了"]
+        });
+    } catch (error) {
+        updating = false;
+        updateTrayMenu();
+        const message = error && error.message ? error.message : String(error);
+        writeUpdateLog(`[failed] ${message}`);
+        dialog.showErrorBox("更新失败", `${message}\n\n完整日志：${updateLogPath}`);
+    }
+}
+
 // ---------- 托盘 ----------
 /**
  * 刷新托盘提示与右键菜单。
@@ -2128,7 +2431,11 @@ function updateTrayMenu() {
     const visible = Boolean(petWin && !petWin.isDestroyed() && !petHidden);
     const displays = describeDisplays();
     const pending = Math.max(0, Number(summary && summary.stats && summary.stats.pending) || 0);
-    const tooltip = pending > 0 ? `GitStatus 桌宠 · 还有 ${pending} 条待办喵` : "GitStatus 桌宠";
+    const tooltip = updating
+        ? "GitStatus 桌宠 · 正在更新…"
+        : pending > 0
+          ? `GitStatus 桌宠 · 还有 ${pending} 条待办喵`
+          : "GitStatus 桌宠";
     if (tooltip !== trayTooltipText) {
         trayTooltipText = tooltip;
         tray.setToolTip(tooltip);
@@ -2139,7 +2446,8 @@ function updateTrayMenu() {
         displays.map((item) => [item.id, item.label, item.id === petDisplayId]),
         Boolean(token),
         offline,
-        isLocalServer()
+        isLocalServer(),
+        updating
     ]);
     if (menuSignature === trayMenuSignature) return;
     trayMenuSignature = menuSignature;
@@ -2175,6 +2483,11 @@ function updateTrayMenu() {
                   { label: "重启后台", click: () => void runBackendAction("restart") }
               ]
             : []),
+        {
+            label: updating ? "正在更新…" : "检查并更新",
+            enabled: !updating,
+            click: () => void runDesktopUpdate()
+        },
         { label: "重启桌宠", click: restartDesktop },
         { type: "separator" },
         { label: "退出桌宠", click: () => app.quit() }
@@ -2857,6 +3170,7 @@ function registerIpc() {
     });
     ipcMain.handle("settings:set-pref", (event, key, value) => {
         if (!senderIs(event, settingsWin)) return { ok: false };
+        let notice = "";
         if (key === "size") {
             prefs.size = clampInt(value, prefs.size, PET_SIZE_MIN, PET_SIZE_MAX);
             resizePetForSize();
@@ -2864,6 +3178,17 @@ function registerIpc() {
             prefs.backendCwd = String(value || "").trim();
             // 路径变了，托盘“启动后台”的启动参数要重算
             backendLaunchCache = null;
+        } else if (key === "updateProxy") {
+            prefs.updateProxy = Boolean(value);
+            // 勾选时把当前生效的代理写入项目局部配置；取消时移除
+            const repoRoot = resolveRepoRoot();
+            if (repoRoot) {
+                const result = syncRepoGitProxy(repoRoot, prefs.updateProxy);
+                notice = result.message || "";
+                debugLog("update", `proxy sync ok=${result.ok} ${notice}`);
+            } else if (prefs.updateProxy) {
+                notice = "还没设置后台项目目录，无法写入项目局部代理";
+            }
         } else if (
             key === "mirrored" ||
             key === "mirror" ||
@@ -2884,8 +3209,32 @@ function registerIpc() {
             repositionChatIfVisible();
         }
         if (bubbleVisible && bubbleType === "panel") renderBubble(true);
-        return { ok: true, prefs: { ...prefs } };
+        return { ok: true, prefs: { ...prefs }, message: notice };
     });
+    // 设置面板：检查更新 / 立即更新
+    ipcMain.handle("update:check", async (event) => {
+        if (!senderIs(event, settingsWin)) return { ok: false, message: "窗口已失效" };
+        const repoRoot = resolveRepoRoot();
+        if (!isValidRepoRoot(repoRoot)) return { ok: false, message: "先在设置里填写「后台项目目录」" };
+        if (updateChecking) return { ok: true, behind: updateBehind, checking: true };
+        updateChecking = true;
+        try {
+            const behind = await checkForUpdates(repoRoot);
+            updateBehind = behind;
+            broadcastState();
+            return { ok: true, behind };
+        } catch (error) {
+            return { ok: false, message: error && error.message ? error.message : String(error) };
+        } finally {
+            updateChecking = false;
+        }
+    });
+    ipcMain.handle("update:run", (event) => {
+        if (!senderIs(event, settingsWin)) return { ok: false };
+        void runDesktopUpdate();
+        return { ok: true };
+    });
+
     ipcMain.on("settings:move-display", (event, displayId) => {
         if (!senderIs(event, settingsWin)) return;
         movePetToDisplay(displayId);
