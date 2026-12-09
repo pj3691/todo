@@ -347,8 +347,6 @@ let todoWin = null;
 let chatWin = null;
 // 助手窗口有两种形态：贴桌宠的透明浮窗 / 原地变形后的完整页常规窗口
 let chatMode = "float";
-// 完整对话页（常规窗口），与贴桌宠的浮窗分开管理
-let chatPageWin = null;
 let tray = null;
 // 托盘菜单/提示的最近一次内容签名：状态没变就不重建 native 菜单
 let trayMenuSignature = "";
@@ -1597,6 +1595,13 @@ function openTodoWindow(add, forceReload) {
 function openChatWindow() {
     closeSettingsWindow();
     if (chatWin && !chatWin.isDestroyed()) {
+        // 已经是完整页形态：托盘/菜单里的「打开助手」只做显示与聚焦，
+        // 不把用户正在用的大窗打回浮窗；要回到浮窗就把这扇窗关掉再开
+        if (chatMode === "page") {
+            chatWin.show();
+            chatWin.focus();
+            return;
+        }
         applyChatBounds();
         if (chatWin.isVisible()) {
             chatWin.focus();
@@ -1634,13 +1639,26 @@ function openChatWindow() {
             preload: preloadPath,
             contextIsolation: true,
             nodeIntegration: false,
-            sandbox: true
+            sandbox: true,
+            // 变形为完整页后要走 SSE 流式输出，后台节流会把回复卡在半途
+            backgroundThrottling: false
         }
     });
     chatWin.setMenuBarVisibility(false);
     chatWin.setBackgroundColor("#00000000");
     chatWin.setHasShadow(false);
     chatWin.setAlwaysOnTop(true, "screen-saver");
+    // 变形为完整页后页面里会有外链与站内跳转：外链交系统浏览器，站内留在本窗口
+    chatWin.webContents.setWindowOpenHandler(({ url }) => {
+        openExternal(url);
+        return { action: "deny" };
+    });
+    chatWin.webContents.on("will-navigate", (event, url) => {
+        if (chatMode !== "page") return;
+        if (url.startsWith(serverUrl)) return;
+        event.preventDefault();
+        openExternal(url);
+    });
     if (process.env.PET_DEBUG === "1") {
         chatWin.webContents.on("console-message", (_event, _level, message) => {
             debugLog("chat-renderer", message);
@@ -1662,6 +1680,8 @@ function openChatWindow() {
             chatAbort = null;
         }
         chatWin = null;
+        // 窗口没了就回到默认的浮窗形态，下次双击桌宠仍是贴桌宠的小窗
+        chatMode = "float";
         chatSize = { width: 0, height: 0 };
         maybeShowNextReminder();
     });
@@ -1669,6 +1689,8 @@ function openChatWindow() {
 
 function applyChatBounds() {
     if (!chatWin || chatWin.isDestroyed()) return;
+    // 完整页形态是大窗，不能按桌宠位置去摆
+    if (chatMode !== "float") return;
     if (!chatSize.width || !chatSize.height) return;
     let bounds = computeFloatingBounds(
         "panel",
@@ -1697,10 +1719,12 @@ function closeChatWindow() {
         }
     }
     chatWin = null;
+    chatMode = "float";
     chatSize = { width: 0, height: 0 };
 }
 
 function repositionChatIfVisible() {
+    if (chatMode !== "float") return;
     if (!chatWin || chatWin.isDestroyed() || !chatWin.isVisible()) return;
     applyChatBounds();
 }
@@ -1717,60 +1741,63 @@ function toggleChatWindow() {
     openChatWindow();
 }
 
-/** 在 Electron 窗口里打开完整对话页，而不是丢给系统浏览器 */
-function openChatPageWindow() {
-    closeChatWindow();
-    if (chatPageWin && !chatPageWin.isDestroyed()) {
-        chatPageWin.show();
-        chatPageWin.focus();
-        if (!String(chatPageWin.webContents.getURL()).includes("/pages/chat.html")) {
-            void chatPageWin.loadURL(chatUrl);
+/**
+ * 在当前助手窗口里打开完整对话页：同一实例原地变形，不另开一扇窗。
+ * 浮窗是 frameless + transparent 的贴宠卡片，完整页需要标题栏才能最大化与关闭，
+ * 所以要把窗口形态整个翻过来；变形后同一个 preload 会按远程页分支重跑，
+ * 页面只拿到登录态与配色桥，拿不到 desktopApi。
+ */
+function presentChatPage() {
+    if (!chatWin || chatWin.isDestroyed()) {
+        openChatWindow();
+        if (!chatWin || chatWin.isDestroyed()) return;
+    }
+    if (chatMode === "page") {
+        chatWin.show();
+        chatWin.focus();
+        if (!String(chatWin.webContents.getURL()).includes("/pages/chat.html")) {
+            void chatWin.loadURL(chatUrl);
         }
         return;
     }
+    chatMode = "page";
     const area = getSelectedDisplay().workArea;
     const width = Math.min(1120, area.width);
     const height = Math.min(820, area.height);
-    chatPageWin = new BrowserWindow({
-        width,
-        height,
+    // 顺序要紧：Windows 上透明只在无边框下有意义，先把框立起来再去透明
+    try {
+        chatWin.setFrame(true);
+    } catch (error) {
+        debugLog("chat-morph", `setFrame(true) failed: ${String(error)}`);
+    }
+    try {
+        chatWin.setTransparent(false);
+    } catch (error) {
+        debugLog("chat-morph", `setTransparent(false) failed: ${String(error)}`);
+    }
+    chatWin.setAlwaysOnTop(false);
+    chatWin.setResizable(true);
+    chatWin.setMaximizable(true);
+    chatWin.setMinimizable(true);
+    chatWin.setFullScreenable(true);
+    // 浮窗靠主进程摆位所以锁了拖动，完整页必须能用手拖走
+    chatWin.setMovable(true);
+    chatWin.setSkipTaskbar(false);
+    chatWin.setHasShadow(true);
+    chatWin.setMinimumSize(Math.min(860, width), Math.min(560, height));
+    chatWin.setAutoHideMenuBar(true);
+    chatWin.setMenuBarVisibility(false);
+    chatWin.setBackgroundColor(pageBackgroundColor());
+    // 框重建会把位置一起重置，所以摆尺寸放在形态切换之后
+    chatWin.setBounds({
         x: area.x + Math.max(0, Math.floor((area.width - width) / 2)),
         y: area.y + Math.max(0, Math.floor((area.height - height) / 2)),
-        minWidth: Math.min(860, width),
-        minHeight: Math.min(560, height),
-        title: "GitStatus AI 助手",
-        autoHideMenuBar: true,
-        backgroundColor: pageBackgroundColor(),
-        icon: trayIconPath,
-        show: false,
-        webPreferences: {
-            preload: pagesPreloadPath,
-            contextIsolation: true,
-            nodeIntegration: false,
-            sandbox: true,
-            backgroundThrottling: false
-        }
+        width,
+        height
     });
-    chatPageWin.setMenuBarVisibility(false);
-    // 页面里的外链交给系统浏览器，内置跳转留在本窗口
-    chatPageWin.webContents.setWindowOpenHandler(({ url }) => {
-        openExternal(url);
-        return { action: "deny" };
-    });
-    chatPageWin.webContents.on("will-navigate", (event, url) => {
-        if (url.startsWith(serverUrl)) return;
-        event.preventDefault();
-        openExternal(url);
-    });
-    chatPageWin.once("ready-to-show", () => {
-        if (!chatPageWin || chatPageWin.isDestroyed()) return;
-        chatPageWin.show();
-        chatPageWin.focus();
-    });
-    void chatPageWin.loadURL(chatUrl);
-    chatPageWin.on("closed", () => {
-        chatPageWin = null;
-    });
+    chatWin.show();
+    chatWin.focus();
+    void chatWin.loadURL(chatUrl);
 }
 
 // ---------- AI 助手浮窗数据 ----------
@@ -2888,9 +2915,10 @@ function senderIsApp(event) {
     );
 }
 
-/** 加载 serverUrl 网页的窗口（待办 / AI 助手完整页） */
+/** 加载 serverUrl 网页的窗口（待办 / 变形后的助手完整页） */
 function senderIsPages(event) {
-    return [todoWin, chatPageWin].some((win) => senderIs(event, win));
+    const pageChat = chatMode === "page" ? chatWin : null;
+    return [todoWin, pageChat].some((win) => senderIs(event, win));
 }
 
 function bubbleAutoHideMs(type) {
@@ -3080,7 +3108,7 @@ function registerIpc() {
     });
     ipcMain.on("chat:open-page", (event) => {
         if (!senderIs(event, chatWin)) return;
-        openChatPageWindow();
+        presentChatPage();
     });
     ipcMain.on("app:open-settings", (event) => {
         if (!senderIsApp(event)) return;
