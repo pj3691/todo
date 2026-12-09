@@ -8,6 +8,7 @@
   "main": "main.js",
   "scripts": {
     "start": "electron .",
+    "icon": "node make-icon.cjs",
     "dist": "electron-builder --win portable"
   },
   "devDependencies": {
@@ -32,6 +33,7 @@
     },
     "electronDist": "node_modules/electron/dist",
     "win": {
+      "icon": "build/icon.ico",
       "target": [
         {
           "target": "portable",
