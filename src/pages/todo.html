@@ -10749,6 +10749,13 @@
                 return count;
             };
 
+            // 判空跟卡片上那行「N 项待办」同一个口径：开着「只显示当天」时今天没待办的分区就不占看板，
+            // 关掉开关这些文件夹会一起回来（countSubtreeTasks 已经是递归的，不会漏掉任务在孙层里的）
+            const hasVisibleTasks = (categoryId) => countSubtreeTasks(categoryId) > 0;
+            // 卡片上写的「N 个子文件夹」要跟点进去能看到的卡片数一致，否则数字对不上
+            const visibleChildFolders = (categoryId) => (childrenMap.get(categoryId) || [])
+                .filter((child) => hasVisibleTasks(child.category.id));
+
             const renderChildFolderCards = (parentId) => {
                 const children = childrenMap.get(String(parentId)) || [];
                 if (children.length === 0) return '';
@@ -10774,15 +10781,14 @@
                     currentId = sectionId;
                 }
                 const currentCategory = state.categoryTree.find(({ category }) => String(Number(category.id)) === currentId)?.category || node.category;
-                const currentChildren = childrenMap.get(currentId) || [];
-                const childCards = currentChildren.map((child) => {
+                const childCards = visibleChildFolders(currentId).map((child) => {
                     const childId = String(Number(child.category.id));
                     return folderNavigationCardHtml({
                         id: childId,
                         name: child.category.name,
                         color: child.category.color,
                         taskCount: countSubtreeTasks(childId),
-                        childCount: (childrenMap.get(childId) || []).length
+                        childCount: visibleChildFolders(childId).length
                     });
                 }).join('');
                 const directTaskList = (treeTaskItemsByCategory.get(currentId) || [])
@@ -10819,10 +10825,8 @@
                         const childId = String(Number(child.category.id));
                         const localCurrent = String(state.sectionCurrentFolders.get(childId) || childId);
                         const hasLocalDrill = localCurrent !== childId;
-                        const hasTreeTasks = (treeTaskItemsByCategory.get(childId) || [])
-                            .some((todo) => todoMatchesActiveDateFilter(todo, state.selectedDate));
-                        const hasChildren = (childrenMap.get(childId) || []).length > 0;
-                        if (!hasLocalDrill && !hasTreeTasks && !hasChildren) return '';
+                        // 「有子文件夹就不算空」这条豁免要去掉：子层今天全空时，父和子该一起隐掉
+                        if (!hasLocalDrill && !hasVisibleTasks(childId)) return '';
                         return renderLocalChildSection(child);
                     }).filter(Boolean)
                     : [];
@@ -10840,7 +10844,7 @@
                         ${folderActionsHtml(id)}
                     </div>
                     ${renderFolderCardGrid(directTasks)}
-                    ${directTasks.length === 0 && children.length === 0 ? `<div class="folder-empty-slot" data-folder-drop="${id}">${SVG.move}<span>空文件夹</span></div>` : ''}
+                    ${directTasks.length === 0 && childSections.length === 0 ? `<div class="folder-empty-slot" data-folder-drop="${id}">${SVG.move}<span>空文件夹</span></div>` : ''}
                     ${childSections.length ? `<div class="folder-children">${childSections.join('')}</div>` : ''}
                 </section>`;
             };
@@ -11014,6 +11018,10 @@
                 }
                 return count;
             };
+            // 与看板顶层同一口径：当前口径（含「只显示当天」）下子树一条待办都没有才算空
+            const hasVisibleTasks = (categoryId) => countSubtreeTasks(categoryId) > 0;
+            const visibleChildFolders = (categoryId) => (childrenMap.get(categoryId) || [])
+                .filter((child) => hasVisibleTasks(child.category.id));
             const currentFolderForSection = (sectionRootId) => {
                 const stored = state.sectionCurrentFolders.get(String(sectionRootId));
                 if (!stored) return String(sectionRootId);
@@ -11032,7 +11040,7 @@
                 if (!currentCategory) return '';
                 const isRootCurrent = currentId === rootId;
                 if (!isRootCurrent) hasLocalDrill = true;
-                const children = childrenMap.get(currentId) || [];
+                const children = visibleChildFolders(currentId);
                 const childCards = children.map(({ category }) => {
                     const childId = String(Number(category.id));
                     return folderNavigationCardHtml({
@@ -11040,7 +11048,7 @@
                         name: category.name,
                         color: category.color,
                         taskCount: countSubtreeTasks(childId),
-                        childCount: (childrenMap.get(childId) || []).length
+                        childCount: visibleChildFolders(childId).length
                     });
                 }).join('');
                 const directTreeTasks = (treeTasksByCategory.get(currentId) || [])
@@ -11101,9 +11109,8 @@
                     const id = String(Number(category.id));
                     const currentId = currentFolderForSection(id);
                     const hasPageTasks = (pageTasksByCategory.get(id) || []).length > 0;
-                    const hasTreeTasks = countSubtreeTasks(id) > 0;
-                    const hasChildren = (childrenMap.get(id) || []).length > 0;
-                    if (hasPageTasks || hasTreeTasks || hasChildren || currentId !== id) {
+                    // 原本靠 hasTreeTasks（只看直接任务）+ hasChildren（只看结构）判定，两者都会把空叶子放进来
+                    if (hasPageTasks || hasVisibleTasks(id) || currentId !== id) {
                         sections.push(renderSection(id));
                     }
                 }
