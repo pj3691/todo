@@ -219,13 +219,64 @@ const todoUrl = `${serverUrl}/pages/todo.html`;
 const chatUrl = `${serverUrl}/pages/chat.html`;
 
 /**
+ * 页面里「深色模式」开关上报的配色。空串表示用户从没手动切过，
+ * 此时跟随系统深浅；不能拿 prefers-color-scheme 反推回来设 themeSource，
+ * 否则会和系统偏好形成回环（一设就再也回不去）。
+ */
+let pageTheme = "";
+
+/** 当前生效的配色：页面手动切过就以它为准，否则跟随系统 */
+function currentTheme() {
+    if (pageTheme === "dark" || pageTheme === "light") return pageTheme;
+    return nativeTheme.shouldUseDarkColors ? "dark" : "light";
+}
+
+/**
  * 页面窗口的底色，与 theme.css 的 --bg 两档保持一致。
  * 页面自带首帧定型脚本，正常流程下 ready-to-show 之后才可见，这个值只在
- * 系统开窗动画、缩放露出的未绘制区域上生效；深浅按系统偏好取，
- * 用户在页面里手动改过的偏好只影响渲染层，不会让这里出现错色残留。
+ * 系统开窗动画、缩放露出的未绘制区域上生效。
  */
 function pageBackgroundColor() {
-    return nativeTheme.shouldUseDarkColors ? "#0f1714" : "#f3f7f2";
+    return currentTheme() === "dark" ? "#0f1714" : "#f3f7f2";
+}
+
+/** 加载 serverUrl 网页、需要跟随配色的窗口（登录页是固定浅色的一次性窗口，不参与） */
+function themedPageWindows() {
+    return chatMode === "page" && chatWin ? [todoWin, chatWin] : [todoWin];
+}
+
+/** file:// 内部小窗：拿不到站点 localStorage，配色只能由主进程广播 */
+function floatingWindows() {
+    const floatChat = chatMode === "float" ? chatWin : null;
+    return [petWin, bubbleWin, settingsWin, floatChat].filter(Boolean);
+}
+
+/** 底色同步给页面窗，配色广播给小窗 */
+function syncThemeToWindows() {
+    const dark = currentTheme() === "dark";
+    for (const win of themedPageWindows()) {
+        try {
+            win.setBackgroundColor(dark ? "#0f1714" : "#f3f7f2");
+        } catch {
+            /* 窗口销毁瞬间忽略 */
+        }
+    }
+    for (const win of floatingWindows()) {
+        sendTo(win, "renderer:theme", dark ? "dark" : "light");
+    }
+}
+
+/**
+ * 把页面主题应用到原生层。
+ * nativeTheme.themeSource 是 Windows 上唯一能驱动原生标题栏（DWM 深色属性）的入口，
+ * 顺带统一原生控件与滚动条配色；不改它的话页面切深色、标题栏依旧发白。
+ */
+function applyPageTheme(theme) {
+    if (theme !== "dark" && theme !== "light") return;
+    if (pageTheme === theme) return;
+    pageTheme = theme;
+    nativeTheme.themeSource = theme;
+    syncThemeToWindows();
 }
 
 const userDataDir = app.getPath("userData");
@@ -294,6 +345,8 @@ let settingsWin = null;
 let loginWin = null;
 let todoWin = null;
 let chatWin = null;
+// 助手窗口有两种形态：贴桌宠的透明浮窗 / 原地变形后的完整页常规窗口
+let chatMode = "float";
 // 完整对话页（常规窗口），与贴桌宠的浮窗分开管理
 let chatPageWin = null;
 let tray = null;
@@ -2906,6 +2959,12 @@ function handleBubbleAction(action, payload) {
 }
 
 function registerIpc() {
+    // 用户没手动切过配色时以系统深浅为准，系统改了要同步给小窗
+    nativeTheme.on("update", () => {
+        if (pageTheme) return;
+        syncThemeToWindows();
+    });
+
     ipcMain.handle("app:get-state", (event) => (senderIsApp(event) ? settingsStatePayload() : null));
     ipcMain.handle("app:get-pet-image", (event) => (senderIsApp(event) ? petImageDataUrl : ""));
 
@@ -2929,6 +2988,15 @@ function registerIpc() {
         void refreshSummary();
         updateTrayMenu();
     });
+
+    // 页面主题上报：只有用户手动切过配色时 preload 才会发这里
+    ipcMain.on("pages:theme", (event, value) => {
+        if (!senderIsPages(event)) return;
+        applyPageTheme(String(value || ""));
+    });
+    // 内部小窗启动时取当前配色（file:// 页面读不到站点 localStorage）
+    ipcMain.handle("theme:get", (event) =>
+        senderIsApp(event) || senderIsPages(event) ? currentTheme() : "light");
 
     ipcMain.on("app:open-todo", (event, add) => {
         if (!senderIsApp(event)) return;
