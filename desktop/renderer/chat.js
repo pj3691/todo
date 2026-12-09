@@ -10,6 +10,14 @@
     const api = global.desktopApi;
     if (!api) return;
 
+    // 配色：file:// 小窗读不到站点 localStorage，当前生效值与变化都由主进程给
+    function applyTheme(theme) {
+        if (theme === "dark") document.documentElement.dataset.theme = "dark";
+        else delete document.documentElement.dataset.theme;
+    }
+    if (api.getTheme) Promise.resolve(api.getTheme()).then(applyTheme).catch(() => {});
+    if (api.onTheme) api.onTheme(applyTheme);
+
     const dom = {
         card: document.getElementById("card"),
         sessionTitle: document.getElementById("sessionTitle"),

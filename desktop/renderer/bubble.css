@@ -7,6 +7,60 @@
 :root {
     color-scheme: light;
     font-family: "Microsoft YaHei UI", "Segoe UI", system-ui, -apple-system, sans-serif;
+    --green: #1f7a4d;
+    --green-rgb: 31, 122, 77;
+    --green-strong: #145d3a;
+    --green-soft: #e8f5ed;
+    --green-pale: #eef5f0;
+    --green-ink: #1d4f35;
+    --text: #17231b;
+    --text-soft: #3f5145;
+    --muted: #6c7d71;
+    --line: #e1e9e2;
+    --line-strong: #cfdbd1;
+    --line-accent-mute: #b9cdc0;
+    --line-danger-soft: #f3d3cf;
+    --surface: #fff;
+    --surface-soft: #f8faf8;
+    --surface-muted: #eef3ef;
+    --red: #c9372c;
+    --red-soft: #fff0ee;
+    /* 主按钮渐变端点与实色按钮上的文字 */
+    --brand-grad-a: #238c59;
+    --brand-grad-hover: #27995f;
+    --on-accent: #fff;
+    /* 小气泡椭圆的填充与描边（SVG 负片需跟着换） */
+    --mini-fill: #fff;
+    --mini-stroke: #1f5b3f;
+}
+
+/* ---------- 深色档 ----------
+   色值对齐站点 assets/styles/theme.css，气泡与待办窗口并排时不会一深一浅。 */
+html[data-theme="dark"] {
+    color-scheme: dark;
+    --green: #47b981;
+    --green-rgb: 71, 185, 129;
+    --green-strong: #6fd3a1;
+    --green-soft: #16302a;
+    --green-pale: #1a3a2c;
+    --green-ink: #74d3a3;
+    --text: #e7f0ea;
+    --text-soft: #c2d2c8;
+    --muted: #93a89b;
+    --line: #26332d;
+    --line-strong: #36493f;
+    --line-accent-mute: #3a4b42;
+    --line-danger-soft: #552b28;
+    --surface: #161f1b;
+    --surface-soft: #131c18;
+    --surface-muted: #1f2b26;
+    --red: #ef7f74;
+    --red-soft: #341a19;
+    --brand-grad-a: #35a26a;
+    --brand-grad-hover: #3fb075;
+    --on-accent: #05231a;
+    --mini-fill: #1b2621;
+    --mini-stroke: #3d8f66;
 }
 
 html,
@@ -43,12 +97,12 @@ body {
     z-index: 1;
     box-sizing: border-box;
     padding: 13px 15px 12px;
-    border: 1px solid #e1e9e2;
+    border: 1px solid var(--line);
     border-radius: 16px;
-    background: #fff;
+    background: var(--surface);
     /* 透明窗口不要投影：投影会在卡片外形成一圈可见的暗色，看起来像窗口不透明 */
     box-shadow: none;
-    color: #17231b;
+    color: var(--text);
     font-size: 13px;
     line-height: 1.5;
     opacity: 1;
@@ -77,7 +131,7 @@ body {
 
 .bubble-content::-webkit-scrollbar-thumb {
     border-radius: 999px;
-    background: rgba(31, 122, 77, 0.24);
+    background: rgba(var(--green-rgb), 0.24);
 }
 
 .bubble-content::-webkit-scrollbar-track {
@@ -105,8 +159,8 @@ body {
 
 .mini-shape,
 .mini-dot {
-    fill: #fff;
-    stroke: #1f5b3f;
+    fill: var(--mini-fill);
+    stroke: var(--mini-stroke);
     stroke-width: 3;
     stroke-linejoin: round;
     vector-effect: non-scaling-stroke;
@@ -150,7 +204,7 @@ body {
 
 .bubble-kicker {
     display: block;
-    color: #145d3a;
+    color: var(--green-strong);
     font-size: 10px;
     font-weight: 800;
     letter-spacing: 0.1em;
@@ -177,7 +231,7 @@ body {
     border: 0;
     border-radius: 7px;
     background: transparent;
-    color: #6c7d71;
+    color: var(--muted);
     font: inherit;
     font-size: 10.5px;
     font-weight: 700;
@@ -186,8 +240,8 @@ body {
 }
 
 .link-btn:hover {
-    background: #eef3ef;
-    color: #145d3a;
+    background: var(--surface-muted);
+    color: var(--green-strong);
 }
 
 .close-btn {
@@ -199,20 +253,20 @@ body {
     border: 0;
     border-radius: 8px;
     background: transparent;
-    color: #6c7d71;
+    color: var(--muted);
     font-size: 15px;
     line-height: 1;
     cursor: pointer;
 }
 
 .close-btn:hover {
-    background: #eef3ef;
-    color: #3f5145;
+    background: var(--surface-muted);
+    color: var(--text-soft);
 }
 
 .hint {
     margin: 8px 0 0;
-    color: #6c7d71;
+    color: var(--muted);
     font-size: 12px;
 }
 
@@ -229,28 +283,28 @@ body {
     align-items: baseline;
     gap: 4px;
     padding: 4px 9px;
-    border: 1px solid #e1e9e2;
+    border: 1px solid var(--line);
     border-radius: 999px;
-    background: #f8faf8;
-    color: #6c7d71;
+    background: var(--surface-soft);
+    color: var(--muted);
     font-size: 11px;
     font-weight: 600;
 }
 
 .stat strong {
-    color: #17231b;
+    color: var(--text);
     font-size: 13px;
     font-weight: 800;
 }
 
 .stat.is-danger {
-    border-color: #f3d3cf;
-    background: #fff0ee;
-    color: #c9372c;
+    border-color: var(--line-danger-soft);
+    background: var(--red-soft);
+    color: var(--red);
 }
 
 .stat.is-danger strong {
-    color: #c9372c;
+    color: var(--red);
 }
 
 .list {
@@ -267,7 +321,7 @@ body {
     align-items: center;
     gap: 7px;
     min-width: 0;
-    color: #3f5145;
+    color: var(--text-soft);
 }
 
 .list-item::before {
@@ -276,11 +330,11 @@ body {
     width: 5px;
     height: 5px;
     border-radius: 50%;
-    background: #1f7a4d;
+    background: var(--green);
 }
 
 .list-item.is-overdue::before {
-    background: #c9372c;
+    background: var(--red);
 }
 
 .list-title {
@@ -293,15 +347,15 @@ body {
 
 .list-time {
     flex: 0 0 auto;
-    color: #6c7d71;
+    color: var(--muted);
     font-size: 10.9px;
 }
 
 .next {
     margin-top: 10px;
     padding-top: 9px;
-    border-top: 1px dashed #e1e9e2;
-    color: #6c7d71;
+    border-top: 1px dashed var(--line);
+    color: var(--muted);
     font-size: 11.5px;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -309,7 +363,7 @@ body {
 }
 
 .next strong {
-    color: #3f5145;
+    color: var(--text-soft);
     font-weight: 700;
 }
 
@@ -329,10 +383,10 @@ body {
     justify-content: center;
     min-height: 30px;
     padding: 5px 12px;
-    border: 1px solid #cfdbd1;
+    border: 1px solid var(--line-strong);
     border-radius: 9px;
-    background: #fff;
-    color: #3f5145;
+    background: var(--surface);
+    color: var(--text-soft);
     font: inherit;
     font-size: 12px;
     font-weight: 700;
@@ -341,32 +395,32 @@ body {
 }
 
 .btn:hover {
-    border-color: #b9cdc0;
-    background: #f8faf8;
+    border-color: var(--line-accent-mute);
+    background: var(--surface-soft);
 }
 
 .btn-primary {
-    border-color: #1f7a4d;
-    background: linear-gradient(180deg, #238c59, #145d3a);
-    color: #fff;
-    box-shadow: 0 4px 10px rgba(31, 122, 77, 0.22);
+    border-color: var(--green);
+    background: linear-gradient(180deg, var(--brand-grad-a), var(--green-strong));
+    color: var(--on-accent);
+    box-shadow: 0 4px 10px rgba(var(--green-rgb), 0.22);
 }
 
 .btn-primary:hover {
-    border-color: #145d3a;
-    background: linear-gradient(180deg, #27995f, #145d3a);
-    color: #fff;
+    border-color: var(--green-strong);
+    background: linear-gradient(180deg, var(--brand-grad-hover), var(--green-strong));
+    color: var(--on-accent);
 }
 
 .btn-muted {
     border-color: transparent;
     background: transparent;
-    color: #6c7d71;
+    color: var(--muted);
     font-weight: 600;
 }
 
 .btn-muted:hover {
-    background: #eef3ef;
+    background: var(--surface-muted);
 }
 
 .actions .btn-muted:first-child {
@@ -375,7 +429,7 @@ body {
 
 /* ---------- 小气泡文字 ---------- */
 .mini-kicker {
-    color: #6c7d71;
+    color: var(--muted);
     font-size: 9.6px;
     font-weight: 800;
     letter-spacing: 0.09em;
@@ -388,7 +442,7 @@ body {
 }
 
 .mini-main strong {
-    color: #145d3a;
+    color: var(--green-strong);
     font-size: 21.5px;
     font-weight: 800;
     line-height: 1.1;
@@ -396,13 +450,13 @@ body {
 }
 
 .mini-main span {
-    color: #3f5145;
+    color: var(--text-soft);
     font-size: 11.8px;
     font-weight: 600;
 }
 
 .mini-text {
-    color: #17231b;
+    color: var(--text);
     font-size: 12.8px;
     font-weight: 700;
     line-height: 1.4;
@@ -411,7 +465,7 @@ body {
 .mini-title {
     display: block;
     margin-top: 1px;
-    color: #17231b;
+    color: var(--text);
     font-size: 12px;
     font-weight: 700;
     line-height: 1.45;
@@ -421,7 +475,7 @@ body {
 .mini-sub {
     display: block;
     margin-top: 1px;
-    color: #6c7d71;
+    color: var(--muted);
     font-size: 10.9px;
     line-height: 1.5;
 }
@@ -439,8 +493,8 @@ body {
     max-width: 100%;
     padding: 2px 8px;
     border-radius: 999px;
-    background: #e8f5ed;
-    color: #145d3a;
+    background: var(--green-soft);
+    color: var(--green-strong);
     font-size: 9.9px;
     font-weight: 700;
     overflow: hidden;
@@ -449,13 +503,13 @@ body {
 }
 
 .mini-chip.is-danger {
-    background: #fff0ee;
-    color: #c9372c;
+    background: var(--red-soft);
+    color: var(--red);
 }
 
 .mini-chip.is-done {
-    background: #eef3ef;
-    color: #6c7d71;
+    background: var(--surface-muted);
+    color: var(--muted);
 }
 
 /* ---------- 离线页 ---------- */
@@ -465,8 +519,8 @@ body {
     margin-top: 8px;
     padding: 6px 10px;
     border-radius: 8px;
-    background: #eef5f0;
-    color: #1d4f35;
+    background: var(--green-pale);
+    color: var(--green-ink);
     font-family: Consolas, "Cascadia Code", monospace;
     font-size: 11px;
     word-break: break-all;

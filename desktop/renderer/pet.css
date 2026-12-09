@@ -6,6 +6,40 @@
 :root {
     color-scheme: light;
     font-family: "Microsoft YaHei UI", "Segoe UI", system-ui, -apple-system, sans-serif;
+    --green: #1f7a4d;
+    --green-rgb: 31, 122, 77;
+    --green-strong: #145d3a;
+    --green-soft: #e8f5ed;
+    --text-soft: #3f5145;
+    --muted: #6c7d71;
+    --red: #c9372c;
+    --line: #e1e9e2;
+    --line-accent: #b9d8c5;
+    --surface: #fff;
+    /* 徽标外圈与角色拉开对比，深色档换成暗底 */
+    --badge-ring: #fff;
+    /* 实色徽标上的数字 */
+    --on-accent: #fff;
+    /* 调试标签是固定亮红，两档都用白字 */
+    --on-solid: #fff;
+}
+
+/* ---------- 深色档 ----------
+   只影响徽标、侧边按钮这些贴宠控件，桌宠本体造型不变。 */
+html[data-theme="dark"] {
+    color-scheme: dark;
+    --green: #47b981;
+    --green-rgb: 71, 185, 129;
+    --green-strong: #6fd3a1;
+    --green-soft: #16302a;
+    --text-soft: #c2d2c8;
+    --muted: #93a89b;
+    --red: #ef7f74;
+    --line: #26332d;
+    --line-accent: #2f5142;
+    --surface: #161f1b;
+    --badge-ring: #101a16;
+    --on-accent: #05231a;
 }
 
 html,
@@ -140,10 +174,10 @@ body {
     align-items: center;
     justify-content: center;
     box-sizing: border-box;
-    border: 2px solid #fff;
+    border: 2px solid var(--badge-ring);
     border-radius: 999px;
-    background: #1f7a4d;
-    color: #fff;
+    background: var(--green);
+    color: var(--on-accent);
     font-size: 10px;
     font-weight: 800;
     line-height: 1;
@@ -155,7 +189,7 @@ body {
 }
 
 .pet-badge.is-danger {
-    background: #c9372c;
+    background: var(--red);
 }
 
 .pet-zzz {
@@ -163,7 +197,7 @@ body {
     top: 4px;
     right: 5px;
     z-index: 1;
-    color: #6c7d71;
+    color: var(--muted);
     font-size: 12px;
     font-weight: 700;
     line-height: 1;
@@ -188,10 +222,10 @@ body {
     display: flex;
     align-items: center;
     justify-content: center;
-    border: 1px solid #e1e9e2;
+    border: 1px solid var(--line);
     border-radius: 8px;
-    background: #fff;
-    color: #3f5145;
+    background: var(--surface);
+    color: var(--text-soft);
     box-shadow: 0 1px 2px rgba(24, 39, 29, 0.06);
     cursor: pointer;
     opacity: 0;
@@ -235,14 +269,14 @@ body {
 }
 
 .pet-side-btn:hover {
-    border-color: #b9d8c5;
-    background: #e8f5ed;
-    color: #145d3a;
+    border-color: var(--line-accent);
+    background: var(--green-soft);
+    color: var(--green-strong);
 }
 
 .pet-side-btn:focus-visible {
     outline: none;
-    box-shadow: 0 0 0 3px rgba(31, 122, 77, 0.22);
+    box-shadow: 0 0 0 3px rgba(var(--green-rgb), 0.22);
 }
 
 .pet-menu-line {
@@ -251,7 +285,7 @@ body {
     height: 1.5px;
     margin: 1px 0;
     border-radius: 2px;
-    background: #3f5145;
+    background: var(--text-soft);
 }
 
 /* 鼠标移到桌宠上才出现；触屏/键盘聚焦时保持可见 */
@@ -294,7 +328,7 @@ body {
     padding: 1px 4px;
     border-radius: 0 0 4px 0;
     background: rgba(255, 82, 82, 0.92);
-    color: #fff;
+    color: var(--on-solid);
     font: 700 9px/1.4 Consolas, "Cascadia Code", monospace;
     white-space: nowrap;
     pointer-events: none;

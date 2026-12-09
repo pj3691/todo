@@ -275,6 +275,8 @@ function applyPageTheme(theme) {
     if (theme !== "dark" && theme !== "light") return;
     if (pageTheme === theme) return;
     pageTheme = theme;
+    prefs.theme = theme;
+    savePrefs();
     nativeTheme.themeSource = theme;
     syncThemeToWindows();
 }
@@ -316,8 +318,14 @@ const prefs = {
     // 后台项目目录：托盘“启动后台”的工作目录，空则回退 config.json
     backendCwd: typeof rawPrefs.backendCwd === "string" ? rawPrefs.backendCwd.trim() : "",
     // 更新时是否使用本仓库 .git/config 里的 Git 代理（默认关闭 = 强制直连）
-    updateProxy: rawPrefs.updateProxy === true
+    updateProxy: rawPrefs.updateProxy === true,
+    // 页面里手动切过的配色，空串表示从没切过、跟随系统
+    theme: rawPrefs.theme === "dark" || rawPrefs.theme === "light" ? rawPrefs.theme : ""
 };
+
+// 配色在开机时就恢复：桌宠、气泡开窗比页面窗早，不等页面上报就要按深色画首帧
+pageTheme = prefs.theme;
+if (pageTheme) nativeTheme.themeSource = pageTheme;
 
 const sessionState = readJson(files.session, {});
 let token = String(sessionState.token || "").trim();
@@ -3184,9 +3192,6 @@ function registerIpc() {
     ipcMain.on("pet:context-menu", (event) => {
         if (!senderIs(event, petWin)) return;
         showPetContextMenu();
-    });
-    ipcMain.on("pet:alert-done", () => {
-        /* 页面自行结束抖动动画，这里只保留通道 */
     });
     ipcMain.on("pet:drag-start", (event, offset) => {
         if (!senderIs(event, petWin)) return;

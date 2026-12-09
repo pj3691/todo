@@ -7,6 +7,7 @@
     color-scheme: light;
     font-family: "Microsoft YaHei UI", "Segoe UI", system-ui, -apple-system, sans-serif;
     --green: #1f7a4d;
+    --green-rgb: 31, 122, 77;
     --green-strong: #145d3a;
     --green-soft: #e8f5ed;
     --text: #17231b;
@@ -14,10 +15,50 @@
     --muted: #6c7d71;
     --line: #e1e9e2;
     --line-strong: #cfdbd1;
+    --line-accent-mute: #b9cdc0;
     --surface: #fff;
     --surface-soft: #f8faf8;
     --surface-muted: #eef3ef;
     --red: #c9372c;
+    --amber-tint: #f0d8b4;
+    --amber-soft: #fff8ec;
+    --amber-ink: #7a5a1f;
+    --amber-code: rgba(122, 90, 31, 0.1);
+    /* 主按钮渐变端点与开关按钮：深色档整套提亮，按钮文字换深墨 */
+    --brand-grad-a: #238c59;
+    --brand-grad-hover: #27995f;
+    --on-accent: #fff;
+    --knob: #fff;
+    --knob-shadow: 0 1px 2px rgba(24, 39, 29, 0.25);
+}
+
+/* ---------- 深色档 ----------
+   色值对齐站点 assets/styles/theme.css，与待办窗口并排时不会一深一浅。 */
+html[data-theme="dark"] {
+    color-scheme: dark;
+    --green: #47b981;
+    --green-rgb: 71, 185, 129;
+    --green-strong: #6fd3a1;
+    --green-soft: #16302a;
+    --text: #e7f0ea;
+    --text-soft: #c2d2c8;
+    --muted: #93a89b;
+    --line: #26332d;
+    --line-strong: #36493f;
+    --line-accent-mute: #3a4b42;
+    --surface: #161f1b;
+    --surface-soft: #131c18;
+    --surface-muted: #1f2b26;
+    --red: #ef7f74;
+    --amber-tint: #4a3a1c;
+    --amber-soft: #33260f;
+    --amber-ink: #e0b45f;
+    --amber-code: rgba(224, 180, 95, 0.14);
+    --brand-grad-a: #35a26a;
+    --brand-grad-hover: #3fb075;
+    --on-accent: #05231a;
+    --knob: #dfeae3;
+    --knob-shadow: 0 1px 2px rgba(0, 0, 0, 0.5);
 }
 
 html,
@@ -68,7 +109,7 @@ body {
 
 .page::-webkit-scrollbar-thumb {
     border-radius: 999px;
-    background: rgba(31, 122, 77, 0.24);
+    background: rgba(var(--green-rgb), 0.24);
 }
 
 .page::-webkit-scrollbar-track {
@@ -202,7 +243,7 @@ h1 {
 .input:focus-visible {
     outline: none;
     border-color: var(--green);
-    box-shadow: 0 0 0 3px rgba(31, 122, 77, 0.14);
+    box-shadow: 0 0 0 3px rgba(var(--green-rgb), 0.14);
 }
 
 .select {
@@ -241,8 +282,8 @@ h1 {
     height: 14px;
     margin: 2px;
     border-radius: 50%;
-    background: #fff;
-    box-shadow: 0 1px 2px rgba(24, 39, 29, 0.25);
+    background: var(--knob);
+    box-shadow: var(--knob-shadow);
     transition: transform 0.16s ease;
 }
 
@@ -256,7 +297,7 @@ h1 {
 }
 
 .switch input:focus-visible + .switch-track {
-    box-shadow: 0 0 0 3px rgba(31, 122, 77, 0.2);
+    box-shadow: 0 0 0 3px rgba(var(--green-rgb), 0.2);
 }
 
 .check {
@@ -382,7 +423,7 @@ h1 {
 }
 
 .btn:hover {
-    border-color: #b9cdc0;
+    border-color: var(--line-accent-mute);
     background: var(--surface-soft);
 }
 
@@ -393,14 +434,14 @@ h1 {
 
 .btn-primary {
     border-color: var(--green);
-    background: linear-gradient(180deg, #238c59, var(--green-strong));
-    color: #fff;
-    box-shadow: 0 4px 10px rgba(31, 122, 77, 0.22);
+    background: linear-gradient(180deg, var(--brand-grad-a), var(--green-strong));
+    color: var(--on-accent);
+    box-shadow: 0 4px 10px rgba(var(--green-rgb), 0.22);
 }
 
 .btn-primary:hover {
     border-color: var(--green-strong);
-    background: linear-gradient(180deg, #27995f, var(--green-strong));
+    background: linear-gradient(180deg, var(--brand-grad-hover), var(--green-strong));
 }
 
 .btn-muted {
@@ -455,10 +496,10 @@ h1 {
 .banner {
     margin: 10px 0 0;
     padding: 9px 10px;
-    border: 1px solid #f0d8b4;
+    border: 1px solid var(--amber-tint);
     border-radius: 10px;
-    background: #fff8ec;
-    color: #7a5a1f;
+    background: var(--amber-soft);
+    color: var(--amber-ink);
     font-size: 11px;
     line-height: 1.55;
 }
@@ -468,7 +509,7 @@ h1 {
     margin-top: 4px;
     padding: 2px 6px;
     border-radius: 5px;
-    background: rgba(122, 90, 31, 0.1);
+    background: var(--amber-code);
     font-family: Consolas, "Cascadia Code", monospace;
     font-size: 10.5px;
     word-break: break-all;

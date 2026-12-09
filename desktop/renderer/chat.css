@@ -6,21 +6,70 @@
     color-scheme: light;
     font-family: "Microsoft YaHei UI", "Segoe UI", system-ui, -apple-system, sans-serif;
     --green: #1f7a4d;
+    --green-rgb: 31, 122, 77;
     --green-strong: #145d3a;
     --green-soft: #e8f5ed;
     --text: #17231b;
     --text-soft: #3f5145;
     --muted: #6c7d71;
+    --muted-rgb: 108, 125, 113;
     --line: #e1e9e2;
     --line-strong: #cfdbd1;
+    --line-accent-soft: #cfe3d6;
+    --line-danger: #f3c9c4;
     --surface: #fff;
     --surface-soft: #f8faf8;
     --surface-muted: #eef3ef;
+    --surface-inset: #f6f9f7;
+    --surface-bright: #fbfefc;
     --red: #c9372c;
     --red-soft: #fdecea;
     --amber: #8a5a00;
     --amber-soft: #fff6e5;
+    --amber-tint: #f0dcb4;
+    --amber-edge: #f0d9a8;
+    --amber-mid: #e8c47a;
+    --amber-glow: rgba(232, 196, 122, 0.16);
+    /* 实色主按钮、用户气泡上的文字：深色档换成深墨才保得住对比度 */
+    --on-accent: #fff;
+    /* 确认卡详情块的亮面玻璃，深色档换成极淡高光 */
+    --glass-soft: rgba(255, 255, 255, 0.72);
+    --scrim: rgba(23, 35, 27, 0.34);
     --mono: "Cascadia Mono", "Consolas", monospace;
+}
+
+/* ---------- 深色档 ----------
+   色值整套对齐站点 assets/styles/theme.css，浮窗和页面窗口并排时不会一深一浅。 */
+html[data-theme="dark"] {
+    color-scheme: dark;
+    --green: #47b981;
+    --green-rgb: 71, 185, 129;
+    --green-strong: #6fd3a1;
+    --green-soft: #16302a;
+    --text: #e7f0ea;
+    --text-soft: #c2d2c8;
+    --muted: #93a89b;
+    --muted-rgb: 147, 168, 155;
+    --line: #26332d;
+    --line-strong: #36493f;
+    --line-accent-soft: #2c4a3d;
+    --line-danger: #5d2b28;
+    --surface: #161f1b;
+    --surface-soft: #131c18;
+    --surface-muted: #1f2b26;
+    --surface-inset: #101a16;
+    --surface-bright: #1d2925;
+    --red: #ef7f74;
+    --red-soft: #341a19;
+    --amber: #e0b45f;
+    --amber-soft: #33260f;
+    --amber-tint: #4a3a1c;
+    --amber-edge: #5f4a24;
+    --amber-mid: #a8813d;
+    --amber-glow: rgba(168, 129, 61, 0.26);
+    --on-accent: #05231a;
+    --glass-soft: rgba(255, 255, 255, 0.06);
+    --scrim: rgba(0, 0, 0, 0.5);
 }
 
 html,
@@ -192,7 +241,7 @@ body {
     flex: none;
     margin: 0 12px 8px;
     padding: 6px 9px;
-    border: 1px solid #f0dcb4;
+    border: 1px solid var(--amber-tint);
     border-radius: 8px;
     background: var(--amber-soft);
     color: var(--amber);
@@ -201,7 +250,7 @@ body {
 }
 
 .chat-notice.is-error {
-    border-color: #f3c9c4;
+    border-color: var(--line-danger);
     background: var(--red-soft);
     color: var(--red);
 }
@@ -225,7 +274,7 @@ body {
 .chat-messages::-webkit-scrollbar-thumb {
     border: 2px solid transparent;
     border-radius: 8px;
-    background: rgba(108, 125, 113, 0.35);
+    background: rgba(var(--muted-rgb), 0.35);
     background-clip: content-box;
 }
 
@@ -265,7 +314,7 @@ body {
 .msg.is-user .msg-bubble {
     border-color: var(--green);
     background: var(--green);
-    color: #fff;
+    color: var(--on-accent);
 }
 
 .msg-bubble.md {
@@ -347,7 +396,7 @@ body {
 .msg-bubble.md a {
     color: var(--green-strong);
     text-decoration: none;
-    border-bottom: 1px solid rgba(31, 122, 77, 0.35);
+    border-bottom: 1px solid rgba(var(--green-rgb), 0.35);
 }
 
 .msg-bubble.md code {
@@ -364,7 +413,7 @@ body {
     overflow-x: auto;
     border: 1px solid var(--line);
     border-radius: 8px;
-    background: #f6f9f7;
+    background: var(--surface-inset);
 }
 
 .msg-bubble.md pre code {
@@ -414,15 +463,15 @@ body {
 
 .confirm-card {
     padding: 9px 10px;
-    border: 1px solid #f0d9a8;
+    border: 1px solid var(--amber-edge);
     border-radius: 9px;
     background: var(--amber-soft);
     font-size: 0.72rem;
 }
 
 .confirm-card.is-pending {
-    border-color: #e8c47a;
-    box-shadow: 0 0 0 3px rgba(232, 196, 122, 0.16);
+    border-color: var(--amber-mid);
+    box-shadow: 0 0 0 3px var(--amber-glow);
 }
 
 .confirm-head {
@@ -448,7 +497,7 @@ body {
     margin: 0 0 7px;
     padding: 7px 9px;
     border-radius: 7px;
-    background: rgba(255, 255, 255, 0.72);
+    background: var(--glass-soft);
     color: var(--text);
     font-family: var(--mono);
     font-size: 0.7rem;
@@ -481,7 +530,7 @@ body {
 .confirm-btn.is-primary {
     border-color: var(--green);
     background: var(--green);
-    color: #fff;
+    color: var(--on-accent);
 }
 
 .confirm-btn.is-primary:hover:not(:disabled) {
@@ -756,7 +805,7 @@ body {
 
 .chat-composer textarea:focus {
     border-color: var(--green);
-    box-shadow: 0 0 0 3px rgba(31, 122, 77, 0.12);
+    box-shadow: 0 0 0 3px rgba(var(--green-rgb), 0.12);
 }
 
 .chat-composer textarea:disabled {
@@ -780,7 +829,7 @@ body {
 
 .send-btn {
     background: var(--green);
-    color: #fff;
+    color: var(--on-accent);
 }
 
 .send-btn:hover:not(:disabled) {
@@ -836,7 +885,7 @@ body {
     align-items: center;
     justify-content: center;
     padding: 14px;
-    background: rgba(23, 35, 27, 0.34);
+    background: var(--scrim);
     animation: tool-modal-in 0.16s ease;
 }
 
@@ -963,13 +1012,13 @@ body {
 .dialog-btn.is-primary {
     border-color: var(--green);
     background: var(--green);
-    color: #fff;
+    color: var(--on-accent);
 }
 
 .dialog-btn.is-primary:hover:not(:disabled) {
     border-color: var(--green-strong);
     background: var(--green-strong);
-    color: #fff;
+    color: var(--on-accent);
 }
 
 .dialog-btn:focus-visible {
@@ -1120,8 +1169,8 @@ body {
 }
 
 .tool-row:hover {
-    border-color: #cfe3d6;
-    background: #fbfefc;
+    border-color: var(--line-accent-soft);
+    background: var(--surface-bright);
 }
 
 .tool-row input {
