@@ -2450,6 +2450,7 @@ function buildRebuildScript(options) {
         `set "DIST=${distDir}"`,
         `set "TARGET=${targetExe}"`,
         `set "REUSE=${reuseUnpacked ? 1 : 0}"`,
+        'set "ICACHEDIR=%LOCALAPPDATA%\\Microsoft\\Windows\\Explorer"',
         `echo ===== ${new Date().toISOString()} 桌宠已退出，开始重建 ===== >> "%LOG%"`,
         ":wait",
         `tasklist /FI "PID eq ${pid}" /NH 2>nul | find "${pid}" >nul`,
@@ -2473,10 +2474,12 @@ function buildRebuildScript(options) {
         'copy /y "%NEWEXE%" "%TARGET%" >nul || goto fail',
         ":launch",
         'start "" "%TARGET%"',
+        "call :refresh_icons",
         'echo [ok] 已重启到新版本 >> "%LOG%"',
         "goto done",
         ":no_target",
         'start "" "%DIST%"',
+        "call :refresh_icons",
         'echo [info] 开发态运行，不自动重启，已打开产物目录 >> "%LOG%"',
         "goto done",
         ":fail",
@@ -2485,7 +2488,18 @@ function buildRebuildScript(options) {
         "echo 更新失败，日志已打开，可直接关闭本窗口。",
         ":done",
         "endlocal",
-        'del "%~f0"'
+        'del "%~f0"',
+        // 子过程放在末尾，exit /b 返回调用点
+        // 更新是原地覆盖同一个 exe 路径，Explorer 不会重扫，iconcache 会停在旧图
+        // 上，桌面快捷方式于是一直显示上一个版本的图标（ie4uinit -show 刷不动）
+        ":refresh_icons",
+        "taskkill /f /im explorer.exe >nul 2>&1",
+        "timeout /t 2 /nobreak >nul",
+        'del /f /q "%ICACHEDIR%\\iconcache_*.db" >nul 2>&1',
+        'start "" "%SystemRoot%\\explorer.exe"',
+        'tasklist /FI "IMAGENAME eq explorer.exe" /NH 2>nul | find /i "explorer.exe" >nul',
+        'if errorlevel 1 start "" "%SystemRoot%\\explorer.exe"',
+        "exit /b 0"
     ];
 }
 
