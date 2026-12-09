@@ -2265,6 +2265,15 @@ async function pickRepoRoot() {
     return dir;
 }
 
+/** 取输出末尾几行，用于把命令的真实报错（stderr）带进提示 */
+function tailOutput(output) {
+    const lines = String(output || "")
+        .split(/\r?\n/)
+        .map((line) => line.trim())
+        .filter(Boolean);
+    return lines.slice(-3).join(" / ");
+}
+
 /** 执行单个命令并收集输出到更新日志；env 用于按需覆盖代理环境变量 */
 function runStep(command, args, cwd, env) {
     return new Promise((resolve, reject) => {
@@ -2283,14 +2292,12 @@ function runStep(command, args, cwd, env) {
         if (child.stderr) child.stderr.on("data", collect);
         child.on("error", reject);
         child.on("close", (code) => {
-            if (code === 0) resolve(output);
-            else reject(new Error(`命令失败（退出码 ${code}）：${command} ${args.join(" ")}`));
+            if (code === 0) return resolve(output);
+            // 只报退出码看不出原因（连不上网、冲突、权限都挤在 128 里），所以带上命令末尾的输出
+            const tail = tailOutput(output);
+            reject(new Error(`命令失败（退出码 ${code}）：${command} ${args.join(" ")}${tail ? `\n${tail}` : ""}`));
         });
     });
-}
-
-function runShell(commandLine, cwd) {
-    return runStep(process.env.ComSpec || "cmd.exe", ["/d", "/s", "/c", commandLine], cwd);
 }
 
 /** 更新/检查共用的 git 参数与环境变量（代理策略） */
@@ -2312,9 +2319,27 @@ function gitProxyArgs(repoRoot) {
 /** 检查远端是否有新提交：fetch 后比较本地 HEAD 与上游分支 */
 async function checkForUpdates(repoRoot) {
     const { args, env } = gitProxyArgs(repoRoot);
-    await runStep("git", [...args, "fetch", "--prune", "--quiet"], repoRoot, env);
+    try {
+        await runStep("git", [...args, "fetch", "--prune", "--quiet"], repoRoot, env);
+    } catch (error) {
+        throw withDirectConnectHint(repoRoot, error);
+    }
     const output = await runStep("git", [...args, "rev-list", "--count", "HEAD..@{u}"], repoRoot, env);
     return Number(String(output).trim()) || 0;
+}
+
+/** 强制直连却连不上远端时，把可执行的引导拼到原错误后面（已勾选代理则不提示，免得指错方向） */
+function withDirectConnectHint(repoRoot, error) {
+    if (!error || prefs.updateProxy) return error;
+    const message = String(error.message || "");
+    const networkFailure = /unable to access|Failed to connect|Could not connect|Couldn't connect|Connection was reset|Recv failure|Connection timed out|Could not resolve host/i.test(message);
+    if (!networkFailure) return error;
+    const proxy = readRepoGitProxy(repoRoot) || readGlobalGitProxy();
+    const hint = proxy
+        ? `当前按强制直连检查更新，直连远端失败；检测到可用的 Git 代理 ${proxy}，在设置里勾选「更新时使用 Git 代理」即可改走代理。`
+        : "当前按强制直连检查更新，直连远端失败；请先为仓库或全局配置 Git 代理（http.proxy），再在设置里勾选「更新时使用 Git 代理」。";
+    error.message = `${message}\n${hint}`;
+    return error;
 }
 
 /** 读取仓库局部 git 代理（先 http.proxy，再 https.proxy） */
@@ -2386,22 +2411,6 @@ function syncRepoGitProxy(repoRoot, enabled) {
     }
 }
 
-function findNewestExe(dir) {
-    try {
-        const entries = fs
-            .readdirSync(dir, { withFileTypes: true })
-            .filter((entry) => entry.isFile() && entry.name.toLowerCase().endsWith(".exe"))
-            .map((entry) => {
-                const full = path.join(dir, entry.name);
-                return { full, mtime: fs.statSync(full).mtimeMs };
-            })
-            .sort((a, b) => b.mtime - a.mtime);
-        return entries.length ? entries[0].full : "";
-    } catch {
-        return "";
-    }
-}
-
 function showUpdateNotice(title, message) {
     if (Notification.isSupported()) {
         new Notification({ title, body: message, silent: false }).show();
@@ -2410,33 +2419,94 @@ function showUpdateNotice(title, message) {
     dialog.showMessageBox({ type: "info", title, message });
 }
 
-/** 退出后由 cmd 脚本等本进程结束，再覆盖便携 exe 并启动新版本 */
-function scheduleReplaceAndRestart(newExe) {
-    const targetExe = process.env.PORTABLE_EXECUTABLE_FILE || "";
-    if (!targetExe) return false;
-    const scriptPath = path.join(app.getPath("temp"), `gitstatus-update-${Date.now()}.bat`);
-    const lines = [
+/**
+ * 更新完成后要重新拉起的可执行文件。
+ * 便携版用 Electron 注入的原始 exe 路径；从 dist\\win-unpacked 直接运行时，构建会原地重写
+ * 同一个路径，所以 execPath 本身就是可复用的目标；开发态（electron .）返回空串。
+ */
+function resolveRestartTarget(desktopDir) {
+    const portable = String(process.env.PORTABLE_EXECUTABLE_FILE || "").trim();
+    if (portable) return portable;
+    const exe = String(process.execPath || "");
+    if (!exe) return "";
+    const unpacked = `${path.join(desktopDir, "dist", "win-unpacked")}\\`.toLowerCase();
+    return exe.toLowerCase().startsWith(unpacked) ? exe : "";
+}
+
+/**
+ * 生成进程外重建脚本：等本进程结束 → 装依赖 → 打包 → 拉起新版本。
+ * 打包不能在桌宠进程内做：electron-builder 第一步就清空 dist\\win-unpacked，
+ * 而从那里启动的桌宠正锁着里面的文件，必然 EBUSY。
+ * 拆成纯返文本的函数，便于单独校验脚本内容。
+ */
+function buildRebuildScript(options) {
+    const { desktopDir, distDir, targetExe, reuseUnpacked, pid, logPath } = options;
+    return [
         "@echo off",
+        // 脚本本身按 utf8 写入，不改代码页的话下面的中文进度提示会乱码
+        "chcp 65001 >nul",
+        "setlocal",
+        `set "LOG=${logPath}"`,
+        `set "DIST=${distDir}"`,
+        `set "TARGET=${targetExe}"`,
+        `set "REUSE=${reuseUnpacked ? 1 : 0}"`,
+        `echo ===== ${new Date().toISOString()} 桌宠已退出，开始重建 ===== >> "%LOG%"`,
         ":wait",
-        `tasklist /FI "PID eq ${process.pid}" /NH 2>nul | find "${process.pid}" >nul`,
+        `tasklist /FI "PID eq ${pid}" /NH 2>nul | find "${pid}" >nul`,
         "if not errorlevel 1 (",
         "  timeout /t 1 /nobreak >nul",
         "  goto wait",
         ")",
-        `copy /y "${newExe}" "${targetExe}" >nul`,
-        "if errorlevel 1 (",
-        `  start "" explorer.exe /select,"${newExe}"`,
-        "  exit /b 1",
-        ")",
-        `start "" "${targetExe}"`,
-        `del "%~f0"`
+        `cd /d "${desktopDir}" || goto fail`,
+        "echo [1/2] 安装依赖…（本窗口是更新进度，请勿关闭）",
+        'call npm install --no-audit --no-fund >> "%LOG%" 2>&1 || goto fail',
+        "echo [2/2] 重新打包，可能需要几分钟…",
+        'call npm run dist >> "%LOG%" 2>&1 || goto fail',
+        // /o-d 按修改时间降序，取第一个就是最新产物
+        'set "NEWEXE="',
+        'for /f "delims=" %%f in (\'dir /b /a-d /o-d "%DIST%\\*.exe" 2^>nul\') do if not defined NEWEXE set "NEWEXE=%DIST%\\%%f"',
+        "if not defined NEWEXE goto fail",
+        "if not defined TARGET goto no_target",
+        // win-unpacked 下的 exe 已被构建原地重写，把便携包 copy 进去会破坏同级 dll 依赖
+        'if "%REUSE%"=="1" goto launch',
+        'if /i "%TARGET%"=="%NEWEXE%" goto launch',
+        'copy /y "%NEWEXE%" "%TARGET%" >nul || goto fail',
+        ":launch",
+        'start "" "%TARGET%"',
+        'echo [ok] 已重启到新版本 >> "%LOG%"',
+        "goto done",
+        ":no_target",
+        'start "" "%DIST%"',
+        'echo [info] 开发态运行，不自动重启，已打开产物目录 >> "%LOG%"',
+        "goto done",
+        ":fail",
+        'echo [failed] 更新未完成，详见日志 >> "%LOG%"',
+        'start "" "%LOG%"',
+        "echo 更新失败，日志已打开，可直接关闭本窗口。",
+        ":done",
+        "endlocal",
+        'del "%~f0"'
     ];
+}
+
+/** 写脚本并脱离本进程启动；cmd 窗口不隐藏，让用户看得到进度 */
+function scheduleRebuildAndRestart(desktopDir) {
+    const targetExe = resolveRestartTarget(desktopDir);
+    const scriptPath = path.join(app.getPath("temp"), `gitstatus-rebuild-${Date.now()}.bat`);
+    const lines = buildRebuildScript({
+        desktopDir,
+        distDir: path.join(desktopDir, "dist"),
+        targetExe,
+        reuseUnpacked: Boolean(targetExe) && !process.env.PORTABLE_EXECUTABLE_FILE,
+        pid: process.pid,
+        logPath: updateLogPath
+    });
     try {
         fs.writeFileSync(scriptPath, lines.join("\r\n"), "utf8");
         const child = spawn(process.env.ComSpec || "cmd.exe", ["/d", "/s", "/c", scriptPath], {
             detached: true,
-            stdio: "ignore",
-            windowsHide: true
+            stdio: "inherit",
+            cwd: desktopDir
         });
         child.unref();
         return true;
@@ -2456,7 +2526,7 @@ async function runDesktopUpdate() {
         type: "question",
         title: "检查并更新桌面端",
         message: "将拉取最新代码并重新打包桌面端",
-        detail: `仓库：${repoRoot}\n构建期间桌宠可继续使用，完成后自动重启。首次构建可能需要几分钟。`,
+        detail: `仓库：${repoRoot}\n更新需要先退出桌宠，随后在弹出的窗口里拉取代码并重新打包，完成后自动重启。首次构建可能需要几分钟。`,
         buttons: ["开始更新", "取消"],
         defaultId: 0,
         cancelId: 1,
@@ -2467,37 +2537,28 @@ async function runDesktopUpdate() {
     updating = true;
     updateTrayMenu();
     writeUpdateLog(`\n===== ${new Date().toISOString()} 开始更新 ${repoRoot} =====`);
-    showUpdateNotice("GitStatus 更新", "开始拉取代码并重新打包，完成后会自动重启");
 
     try {
         // 代理策略见 gitProxyArgs：勾选用仓库局部代理，不勾选强制直连
         const { args: gitArgs, env: gitEnv } = gitProxyArgs(repoRoot);
         gitArgs.push("pull", "--ff-only");
-        await runStep("git", gitArgs, repoRoot, gitEnv);
+        try {
+            await runStep("git", gitArgs, repoRoot, gitEnv);
+        } catch (error) {
+            throw withDirectConnectHint(repoRoot, error);
+        }
         const desktopDir = path.join(repoRoot, "desktop");
-        await runShell("npm install --no-audit --no-fund", desktopDir);
-        await runShell("npm run dist", desktopDir);
-        const newExe = findNewestExe(path.join(desktopDir, "dist"));
-        if (!newExe) throw new Error("构建完成但没有在 desktop/dist 下找到可执行文件");
-
+        // 依赖安装与打包交给退出后的脚本，理由见 scheduleRebuildAndRestart 注释
+        if (!scheduleRebuildAndRestart(desktopDir)) {
+            throw new Error("无法启动构建脚本，请手动在 desktop 目录执行 npm run dist");
+        }
         updating = false;
         updateBehind = 0;
         updateTrayMenu();
-        if (scheduleReplaceAndRestart(newExe)) {
-            showUpdateNotice("GitStatus 更新完成", "正在重启到新版本…");
-            allowQuit = true;
-            setTimeout(() => app.exit(0), 700);
-            return;
-        }
-        // 开发态 / 非便携运行：不自动替换，提示产物位置
-        showUpdateNotice("GitStatus 打包完成", `新产物：${newExe}`);
-        await dialog.showMessageBox({
-            type: "info",
-            title: "打包完成",
-            message: "当前不是便携版运行，未自动替换 exe",
-            detail: `新产物：${newExe}\n如需生效，请退出桌宠后手动替换并启动。`,
-            buttons: ["知道了"]
-        });
+        allowQuit = true;
+        // 先把通知发出去再退出，否则窗口和托盘一起消失，没人知道发生了什么
+        showUpdateNotice("GitStatus 更新", "桌宠正在退出，进度看弹出的黑色窗口，完成后自动重启");
+        setTimeout(() => app.exit(0), 500);
     } catch (error) {
         updating = false;
         updateTrayMenu();

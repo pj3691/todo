@@ -346,6 +346,8 @@ h1 {
     color: var(--muted);
     font-size: 10.6px;
     line-height: 1.5;
+    /* 检查失败的提示带 git 原始报错与引导两行，不换行会挤成一坨 */
+    white-space: pre-line;
 }
 
 .error {
