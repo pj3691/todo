@@ -5,6 +5,7 @@
    助手窗原地变形为完整页后，同一个窗口的 preload 会重新跑一遍，
    此时页面是 serverUrl 远程页，只能拿到登录态与配色桥，
    不得向远程代码暴露 desktopApi（quitApp / openExternal 这些都是本机能力）。
+   例外是登录页：它也是远程页，但只需要一个 loginDone 回调把 token 交回来。
    ============================================================ */
 const { contextBridge, ipcRenderer } = require("electron");
 
@@ -82,6 +83,11 @@ function exposePageBridge() {
         if (!event.key || event.key === THEME_KEY) reportTheme();
     });
 }
+
+// 登录页由后台提供，但桌宠必须拿到它的登录结果，所以单独开一个最小口子
+const isLoginPage =
+    /^https?:$/.test(String(location.protocol || "")) &&
+    /\/pages\/desktop-login\.html$/i.test(String(location.pathname || ""));
 
 if (String(location.protocol || "") === "file:") {
 contextBridge.exposeInMainWorld("desktopApi", {
@@ -167,6 +173,10 @@ contextBridge.exposeInMainWorld("desktopApi", {
     onChatStream: (callback) => subscribe("chat:stream", callback),
     onChatShown: (callback) => subscribe("chat:shown", callback)
 });
+} else if (isLoginPage) {
+    contextBridge.exposeInMainWorld("desktopApi", {
+        loginDone: (value) => ipcRenderer.send("app:login-done", value === undefined ? "" : String(value || ""))
+    });
 } else {
     exposePageBridge();
 }
