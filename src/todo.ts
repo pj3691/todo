@@ -506,14 +506,51 @@ export const sanitizeUploadFileName = (raw: string): string => {
 // 系统默认程序打开附件时使用的临时副本目录（保留原始文件名）
 const attachmentOpenTempDir = path.join(os.tmpdir(), "gitstatus-open");
 
-/** 清理 24 小时前的临时副本，避免目录无限增长 */
-const cleanupAttachmentOpenTempDir = (): void => {
+/** 附件在磁盘上的真实位置：按用户分目录，文件名是 UUID */
+export const attachmentStoredPath = (attachment: {
+  user_id: number;
+  stored_name: string;
+}): string =>
+  path.join(
+    todoAttachmentsDir,
+    String(attachment.user_id),
+    path.basename(attachment.stored_name),
+  );
+
+/** 临时副本的命名规则：<附件ID>-<原始文件名>，回写与清理都靠它把副本对回附件 */
+export const attachmentOpenCopyPath = (attachment: {
+  id: number;
+  original_name: string;
+  stored_name: string;
+}): string => {
+  const originalName = sanitizeUploadFileName(attachment.original_name) || "attachment";
+  const fallbackExtension = path.extname(attachment.stored_name);
+  const fileName = path.extname(originalName)
+    ? originalName
+    : `${originalName}${fallbackExtension}`;
+  return path.join(attachmentOpenTempDir, `${attachment.id}-${fileName}`);
+};
+
+/** 从副本文件名还原附件 ID，认不出就回 0 */
+const attachmentIdFromCopyName = (copyName: string): number =>
+  Number(copyName.match(/^(\d+)-/)?.[1] || 0);
+
+/**
+ * 清理 24 小时前的临时副本，避免目录无限增长。
+ * 副本的时间戳在复制时与原件对齐过，所以“比原件新”就是用户在系统程序里改过还没同步回去，
+ * 这种副本留着等下次打开或下载时同步，删掉就等于把用户的修改弄丢了。
+ */
+const cleanupAttachmentOpenTempDir = (
+  isCopyPending: (attachmentId: number, copyPath: string) => boolean = () => false,
+): void => {
   try {
     const deadline = Date.now() - 24 * 60 * 60 * 1000;
     for (const name of fs.readdirSync(attachmentOpenTempDir)) {
       const fullPath = path.join(attachmentOpenTempDir, name);
       try {
-        if (fs.statSync(fullPath).mtimeMs < deadline) fs.unlinkSync(fullPath);
+        if (fs.statSync(fullPath).mtimeMs >= deadline) continue;
+        if (isCopyPending(attachmentIdFromCopyName(name), fullPath)) continue;
+        fs.unlinkSync(fullPath);
       } catch {
         // 文件仍被系统程序占用时跳过，下次再清理
       }
@@ -546,19 +583,18 @@ const isLoopbackRequest = (req: express.Request): boolean => {
 const prepareAttachmentCopy = (
   attachment: TodoAttachmentRow,
   sourcePath: string,
+  isCopyPending?: (attachmentId: number, copyPath: string) => boolean,
 ): string => {
-  const originalName = sanitizeUploadFileName(attachment.original_name) || "attachment";
-  const fallbackExtension = path.extname(attachment.stored_name);
-  const fileName = path.extname(originalName)
-    ? originalName
-    : `${originalName}${fallbackExtension}`;
+  const targetPath = attachmentOpenCopyPath(attachment);
   fs.mkdirSync(attachmentOpenTempDir, { recursive: true });
-  cleanupAttachmentOpenTempDir();
-  const targetPath = path.join(attachmentOpenTempDir, `${attachment.id}-${fileName}`);
+  cleanupAttachmentOpenTempDir(isCopyPending);
   try {
     fs.copyFileSync(sourcePath, targetPath);
+    // 刚复制出来的副本要跟原件同一时间戳，否则会被当成“用户改过”而反复回写
+    const storedMtime = fs.statSync(sourcePath).mtime;
+    fs.utimesSync(targetPath, storedMtime, storedMtime);
   } catch {
-    // 上一次打开的副本仍被系统程序占用时直接复用，同一附件内容不会变化
+    // 上一次打开的副本仍被系统程序占用时直接复用，内容已由回写机制同步过
     if (!fs.existsSync(targetPath)) throw new Error("failed to prepare attachment for opening");
   }
   return targetPath;
@@ -567,13 +603,15 @@ const prepareAttachmentCopy = (
 /**
  * 用系统默认程序打开附件。
  * 浏览器无法直接调用本地程序，改由后端以原文件名复制到临时目录后交给系统打开。
+ * 用户在系统程序里保存的是这份副本，回写由路由层的 syncAttachmentOpenCopy 负责。
  */
 const openAttachmentWithSystem = (
   attachment: TodoAttachmentRow,
   sourcePath: string,
   logWarn: (message: string) => void,
+  isCopyPending?: (attachmentId: number, copyPath: string) => boolean,
 ): void => {
-  const targetPath = prepareAttachmentCopy(attachment, sourcePath);
+  const targetPath = prepareAttachmentCopy(attachment, sourcePath, isCopyPending);
 
   const command =
     process.platform === "win32"
@@ -1348,6 +1386,10 @@ export const registerTodoFeature = (
   );
   const getTodoAttachmentByIdStmt = db.prepare(
     `SELECT * FROM todo_attachments WHERE id = ?`,
+  );
+  /** 附件内容被系统程序改过之后要刷新登记的字节数，否则详情页与下载大小都是旧的 */
+  const updateAttachmentSizeStmt = db.prepare(
+    `UPDATE todo_attachments SET size = ? WHERE id = ?`,
   );
 
   // ---------- 数据共享语句 ----------
@@ -2855,6 +2897,49 @@ export const registerTodoFeature = (
     }
   };
 
+  /** 副本是否比对应附件的存储文件新——即用户在系统程序里改过但还没同步回去 */
+  const isAttachmentCopyPending = (attachmentId: number, copyPath: string): boolean => {
+    if (!Number.isInteger(attachmentId) || attachmentId <= 0) return false;
+    const attachment = getTodoAttachmentByIdStmt.get(attachmentId) as
+      | TodoAttachmentRow
+      | undefined;
+    if (!attachment) return false;
+    try {
+      return (
+        fs.statSync(copyPath).mtimeMs >
+        fs.statSync(attachmentStoredPath(attachment)).mtimeMs
+      );
+    } catch {
+      return false;
+    }
+  };
+
+  /**
+   * 把系统程序里改过的临时副本写回存储文件。
+   * “用系统默认程序打开”复制出去的那份副本才是用户实际编辑的对象，
+   * 不回写的话保存只落在 %TEMP% 里，下次打开又被存储文件盖回去，看起来就是“改了没生效”。
+   */
+  const syncAttachmentOpenCopy = (
+    attachment: TodoAttachmentRow,
+    fullPath: string,
+    permission: DataAccessLevel,
+  ): { synced: boolean; skipped?: "readonly" } => {
+    const copyPath = attachmentOpenCopyPath(attachment);
+    if (!isAttachmentCopyPending(attachment.id, copyPath)) return { synced: false };
+    // 只读共享方没有写权限，改动留在自己那份副本里也不能替他写回原件
+    if (permission === "readonly") return { synced: false, skipped: "readonly" };
+    try {
+      fs.copyFileSync(copyPath, fullPath);
+      // 覆盖后存储文件的时间戳就是当前时刻，比副本新，下一轮不会重复回写
+      updateAttachmentSizeStmt.run(fs.statSync(fullPath).size, attachment.id);
+      logInfo(`[todo] 已同步系统程序里改过的附件副本 #${attachment.id}`);
+      return { synced: true };
+    } catch (error) {
+      logWarn(`[todo] failed to sync attachment copy #${attachment.id}: ${String(error)}`);
+      return { synced: false };
+    }
+  };
+
   const serveAttachmentHandler: express.RequestHandler = (req, res) => {
     try {
       const userId = getRequestUserId(req);
@@ -2864,18 +2949,22 @@ export const registerTodoFeature = (
         | undefined;
       if (!attachment) fail(404, "attachment not found");
       // 读取附件同样需要任务访问权限（自己的或共享给自己的）
-      getTodoAccess(userId, attachment.todo_id);
-      const fullPath = path.join(
-        todoAttachmentsDir,
-        String(attachment.user_id),
-        attachment.stored_name,
-      );
+      const access = getTodoAccess(userId, attachment.todo_id);
+      const fullPath = attachmentStoredPath(attachment);
       if (!fs.existsSync(fullPath)) fail(404, "attachment file not found");
+      // 文件类附件可能在本机被系统程序改过，下载与预览前先回源，避免拿到的还是旧内容
+      if (attachment.kind === "file") {
+        syncAttachmentOpenCopy(attachment, fullPath, access.permission);
+      }
 
       const mime = String(attachment.mime_type || "").toLowerCase();
       const inlineImage = attachment.kind === "image" && Boolean(TODO_IMAGE_MIME_EXT[mime]);
       res.setHeader("X-Content-Type-Options", "nosniff");
-      res.setHeader("Cache-Control", "private, max-age=3600");
+      // 图片内容不会被外部程序改，缓存一小时；文件可能刚被系统程序改过，必须每次回源校验
+      res.setHeader(
+        "Cache-Control",
+        inlineImage ? "private, max-age=3600" : "private, max-age=0, must-revalidate",
+      );
       if (inlineImage) {
         res.type(mime);
       } else {
@@ -2954,18 +3043,16 @@ export const registerTodoFeature = (
         | TodoAttachmentRow
         | undefined;
       if (!attachment) fail(404, "attachment not found");
-      getTodoAccess(userId, attachment.todo_id);
+      const access = getTodoAccess(userId, attachment.todo_id);
       if (attachment.kind !== "file") {
         fail(400, "images are previewed in the browser");
       }
-      const fullPath = path.join(
-        todoAttachmentsDir,
-        String(attachment.user_id),
-        attachment.stored_name,
-      );
+      const fullPath = attachmentStoredPath(attachment);
       if (!fs.existsSync(fullPath)) fail(404, "attachment file not found");
-      openAttachmentWithSystem(attachment, fullPath, logWarn);
-      res.json({ res: true, message: "opened" });
+      // 上一次在系统程序里改的副本要先同步回存储，再复制新副本出去，否则改动会被原件盖掉
+      const sync = syncAttachmentOpenCopy(attachment, fullPath, access.permission);
+      openAttachmentWithSystem(attachment, fullPath, logWarn, isAttachmentCopyPending);
+      res.json({ res: true, message: "opened", ...sync });
     } catch (error) {
       sendRouteError(res, error, "open todo attachment", logError);
     }
@@ -2987,11 +3074,7 @@ export const registerTodoFeature = (
       if (attachment.kind !== "file") {
         fail(400, "images are previewed in the browser");
       }
-      const fullPath = path.join(
-        todoAttachmentsDir,
-        String(attachment.user_id),
-        attachment.stored_name,
-      );
+      const fullPath = attachmentStoredPath(attachment);
       if (!fs.existsSync(fullPath)) fail(404, "attachment file not found");
       revealAttachmentInFolder(attachment, fullPath, logWarn);
       res.json({ res: true, message: "revealed" });
